@@ -13,6 +13,7 @@ public sealed class PollingMatchProcessSession : IAsyncDisposable
     private readonly StringBuilder _diagnostic = new();
     private readonly TimeSpan _timeout;
     public PlayRoomReady Ready { get; private set; } = null!;
+    public bool SupportsPostGameReview { get; private set; }
     public string Diagnostic { get { lock (_diagnostic) return _diagnostic.ToString(); } }
 
     private PollingMatchProcessSession(Process process, TimeSpan timeout)
@@ -42,6 +43,7 @@ public sealed class PollingMatchProcessSession : IAsyncDisposable
         {
             var description = await client.SendAsync<JsonElement>("describe", new { }, cancellationToken);
             var capabilities = description.GetProperty("capabilities").EnumerateArray().Select(c => c.GetString()).ToArray();
+            client.SupportsPostGameReview = capabilities.Contains("post-game-review.v1");
             if (!capabilities.Contains("poll-input-events.v1") || !capabilities.Contains("go-display-state.v1") ||
                 !description.GetProperty("roomTypes").EnumerateArray().Any(r => r.GetString() == "match"))
                 throw new InvalidDataException("Play Room does not support the required Match capabilities.");

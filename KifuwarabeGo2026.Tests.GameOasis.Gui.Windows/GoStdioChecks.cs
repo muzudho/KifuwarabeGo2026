@@ -61,6 +61,48 @@ internal static class GoStdioChecks
         Check(room.ShouldExit && !room.SubmitInput(MatchActionKind.Pass), "Closed rooms must reject input.");
         Check(room.ReadEvents(room.SessionId).Closed,
             "Window closure must be observable by polling.");
+        CheckPostGameReview(plan);
+    }
+
+    private static void CheckPostGameReview(GoPlayRoomLaunchPlan plan)
+    {
+        var room = new GoStdioSession(plan);
+        ContractDocument State(int move, bool terminal = false) => new("application/json", GoStdioSession.StateSchema,
+            JsonSerializer.Serialize(new
+            {
+                version = 1,
+                boardSize = 9,
+                currentTurn = "black",
+                gameOver = terminal,
+                moveCount = move,
+                stones = move == 0
+                    ? new[] { new { x = 2, y = 3, color = "black" } }
+                    : new[] { new { x = 2, y = 3, color = "white" } },
+                evaluations = move == 0
+                    ? Array.Empty<object>()
+                    : new object[] { new { moveNumber = 1, blackWinRate = 0.6 } },
+            }));
+        for (var move = 0; move <= 65; move++) room.Update(new(room.SessionId, move, State(move)));
+        room.Update(new(room.SessionId, 66, State(65))); // A repeated projection adds no extra step.
+        Check(room.Complete(new(room.SessionId, State(65, terminal: true), "black", "resignation") { KeepWindowOpen = true })
+            .Status == MatchCompletionStatus.Finished, "Review must preserve the result of the finished match.");
+        Check(room.IsReviewing && !room.ShouldExit && !room.ReadEvents(room.SessionId).Closed,
+            "The completed window must remain open for review.");
+        Check(!room.SubmitInput(MatchActionKind.PlayPoint, 1, 1) && !room.SubmitInput(MatchActionKind.Pass) &&
+            !room.SubmitInput(MatchActionKind.Resign), "Review must reject all match actions.");
+        foreach (var (offset, expected) in new[] { (0, 65), (-50, 15), (-10, 5), (-1, 4), (1, 5),
+                     (10, 15), (50, 65), (1, 65), (int.MinValue, 0), (-1, 0), (1, 1), (int.MaxValue, 65) })
+        {
+            room.SeekReview(offset);
+            var display = room.CaptureDisplay();
+            Check(display.Board.PlayedMoveCount == expected &&
+                display.Board.GetStone(2, 3) == (expected == 0 ? GoStone.Black : GoStone.White) &&
+                display.Evaluations.Count == 1 && display.Evaluations[0].MoveNumber == 1,
+                "Review must restore the selected board state and retain the full evaluation history.");
+        }
+        room.Close(room.SessionId);
+        Check(room.ShouldExit && room.ReadEvents(room.SessionId).Closed,
+            "Closing review must end the window and notify the polling caller.");
     }
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
 }

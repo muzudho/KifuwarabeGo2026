@@ -37,7 +37,11 @@ public sealed record MatchCompletionCommand(
     string SessionId,
     ContractDocument FinalState,
     string? WinnerRoleId = null,
-    string? Reason = null);
+    string? Reason = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool KeepWindowOpen { get; init; }
+}
 
 public enum MatchCompletionStatus
 {
