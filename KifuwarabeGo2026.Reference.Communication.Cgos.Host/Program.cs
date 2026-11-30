@@ -1043,6 +1043,8 @@ internal sealed class GtpEngineProcess : IAsyncDisposable
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                // GTP option values can contain Japanese; match the wrapper's UTF-8 input.
+                StandardInputEncoding = new UTF8Encoding(false),
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8,
             },
