@@ -23,7 +23,8 @@ public static class ConnectorManifestFile
         if (data is null || data.SchemaVersion != 1 || string.IsNullOrWhiteSpace(data.Id) || data.Id.Length > 160 ||
             !Regex.IsMatch(data.Id, @"\A[A-Za-z0-9._-]+\z") || string.IsNullOrWhiteSpace(data.DisplayName) ||
             data.DisplayName.Length > 160 || data.DisplayName.IndexOfAny(['\r', '\n']) >= 0 ||
-            !System.Version.TryParse(data.Version, out _) || data.Protocol != "CGOS" || data.Transport != "game-oasis.cgos-stdio.v1")
+            !System.Version.TryParse(data.Version, out _) || !((data.Protocol == "CGOS" && data.Transport == "game-oasis.cgos-stdio.v1") ||
+                (data.Protocol == "CSA" && data.Transport == "game-oasis.csa-stdio.v1")))
             throw new InvalidDataException("Unsupported or invalid connector manifest (schema, identity, version, or transport).");
         if (string.IsNullOrWhiteSpace(data.Executable) || data.Executable.Contains('\\') || data.Executable.Contains('/') ||
             data.Executable.Contains(':') || !string.Equals(data.Executable, Path.GetFileName(executable), StringComparison.OrdinalIgnoreCase))

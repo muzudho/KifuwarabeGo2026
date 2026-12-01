@@ -61,6 +61,24 @@ internal static class ConnectorRegistrationChecks
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(metadata).Replace("\"schemaVersion\":1", "\"schemaVersion\":99"));
             try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected schema rejection"); }
             catch (InvalidDataException) { }
+            var csaMetadata = new { schemaVersion = 1, id = "io.github.muzudho.oasisshogi.connectors.csa",
+                displayName = "CSA Connector", version = "1.0.0", executable = "Connector.exe",
+                protocol = "CSA", transport = "game-oasis.csa-stdio.v1" };
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(csaMetadata));
+            catalog.Register(ConnectorManifestFile.LoadForExecutable(executable));
+            catalog = new ConnectorRegistrationCatalog(store);
+            Check(catalog.Csa?.ExecutablePath == executable && catalog.Registrations.Count == 2,
+                "CSA manifest registers alongside CGOS and persists");
+            var csaCard = new LobbyHomeItem(LobbyHomeTarget.CsaConnector, "CSA", "CSA", LobbyHomeAccent.Formal);
+            input.SetCatalog(LobbyHomePresenter.Catalog.Append(csaCard).ToArray());
+            Check(input.Activate(LobbyHomeTarget.CsaConnector) == LobbyHomeAction.OpenCsaConnector,
+                "Registered CSA card opens CSA screen");
+            input.SetCatalog(LobbyHomePresenter.Catalog);
+            Check(input.Activate(LobbyHomeTarget.CsaConnector) == LobbyHomeAction.None,
+                "Removed CSA card cannot activate");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(csaMetadata).Replace("game-oasis.csa-stdio.v1", "game-oasis.cgos-stdio.v1"));
+            try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected transport mismatch rejection"); }
+            catch (InvalidDataException) { }
             File.Delete(manifestPath);
             try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected missing manifest rejection"); }
             catch (FileNotFoundException) { }

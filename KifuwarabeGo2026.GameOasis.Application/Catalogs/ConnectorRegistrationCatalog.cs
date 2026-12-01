@@ -23,6 +23,7 @@ public sealed class ConnectorRegistrationCatalog
     private readonly IConnectorRegistrationStore _store;
     public IReadOnlyList<ConnectorRegistration> Registrations { get; private set; }
     public ConnectorRegistration? Cgos => Registrations.FirstOrDefault(item => item.Protocol == "CGOS" && item.Transport == "game-oasis.cgos-stdio.v1");
+    public ConnectorRegistration? Csa => Registrations.FirstOrDefault(item => item.Protocol == "CSA" && item.Transport == "game-oasis.csa-stdio.v1");
     public bool IsCgosRegistered => Cgos is not null;
 
     public void Register(ConnectorRegistration registration)

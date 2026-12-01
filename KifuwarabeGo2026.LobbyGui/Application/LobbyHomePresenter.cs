@@ -83,6 +83,7 @@ public enum LobbyHomeTarget
     CaptureGame,
     Settings,
     ReferenceGo,
+    CsaConnector,
 }
 
 public enum LobbyHomeAccent

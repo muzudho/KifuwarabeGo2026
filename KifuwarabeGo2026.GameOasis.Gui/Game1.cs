@@ -76,11 +76,43 @@ using KifuwarabeGo2026.Reference.PlayRoomGui.Go;
 
 public class Game1 : Game
 {
+    private readonly KifuwarabeGo2026.GameOasis.Application.Connectors.CsaConnectorProcess _csaConnectorProcess = new();
+    private bool _isCsaConnectorOpen;
+    private string _csaConfigPath = "";
+    private string _csaConnectorMessage = "";
+
+    private void HandleCsaConnectorClick(Point point)
+    {
+        var screen = Presentation.Pages.Connectors.CsaConnectorScreen.Default;
+        if (screen.Back.IsHit(point)) { _isCsaConnectorOpen = false; return; }
+        if (screen.Stop.IsHit(point) && _csaConnectorProcess.IsRunning) { _csaConnectorProcess.Stop(); return; }
+        if (_csaConnectorProcess.IsRunning) return;
+        try
+        {
+            if (screen.Config.IsHit(point))
+            {
+                var file = _fileDialogService.OpenFile(new OpenFileDialogOptions
+                { Title = "Select CSA configuration", Filters = [new FileDialogFilter("Local configuration", ["*.local.json"])], CheckFileExists = true });
+                if (file is not null) _csaConfigPath = file;
+            }
+            else if (!string.IsNullOrEmpty(_csaConfigPath) && (screen.Check.IsHit(point) || screen.Play.IsHit(point)))
+            {
+                var registration = _lobbyGuiController.Connectors!.Csa ?? throw new InvalidOperationException("CSA connector is not registered.");
+                var current = KifuwarabeGo2026.GameOasis.Storage.ConnectorManifestFile.LoadForExecutable(registration.ExecutablePath);
+                if (current.Id != registration.Id || current.Transport != registration.Transport) throw new InvalidDataException("Connector identity changed. Register it again.");
+                _csaConnectorMessage = "";
+                _csaConnectorProcess.Start(current, _csaConfigPath, screen.Check.IsHit(point) ? "check" : "play");
+            }
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        { _csaConnectorMessage = error.Message; }
+    }
+
     private int _connectorSelectedIndex;
     private bool _isConnectorRegistrationOpen;
     private string _connectorRegistrationMessage = "";
     private bool IsCgosConnectorRegistered => _lobbyGuiController.Connectors?.IsCgosRegistered ?? true;
-    private bool IsAnyCgosConnectionRunning => _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning;
+    private bool IsAnyCgosConnectionRunning => _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning || _csaConnectorProcess.IsRunning;
 
     private string? GetRegisteredCgosExecutable()
     {
@@ -95,7 +127,9 @@ public class Game1 : Game
     private void RefreshConnectorRegistration()
     {
         _lobbyInput.SetCatalog(LobbyHomePresenter.Catalog.Where(item =>
-            item.Target != LobbyHomeTarget.OnlineMatch || IsCgosConnectorRegistered).ToArray());
+            item.Target != LobbyHomeTarget.OnlineMatch || IsCgosConnectorRegistered).Concat(
+                _lobbyGuiController.Connectors?.Csa is null ? Array.Empty<LobbyHomeItem>() :
+                new[] { new LobbyHomeItem(LobbyHomeTarget.CsaConnector, "CSA コネクター", "将棋エンジンをCSAサーバーへ接続", LobbyHomeAccent.Formal) }).ToArray());
     }
 
     private void HandleConnectorRegistrationClick(Point point)
@@ -142,8 +176,11 @@ public class Game1 : Game
             }
             RefreshConnectorRegistration();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
-        { _connectorRegistrationMessage = "保存できませんでした：" + error.Message; }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
+        {
+            _connectorRegistrationMessage = "登録を変更できませんでした：" + error.Message;
+            GuiOperationLog.App("Connector registration rejected", error.Message);
+        }
     }
 
     private const string ProductTitle = "Kifuwarabe Go 2026 GUI";
@@ -468,6 +505,7 @@ public class Game1 : Game
             Exit();
         }
 
+        if (acceptsInput && _isCsaConnectorOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape)) _isCsaConnectorOpen = false;
         if (acceptsInput && _isConnectorRegistrationOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape))
             _isConnectorRegistrationOpen = false;
         if (acceptsInput)
@@ -507,7 +545,7 @@ public class Game1 : Game
         if (_session.UseKind is null)
         {
             if (acceptsInput && _inputArmed && _lobbyInput.CurrentPage == LobbyPage.Home &&
-                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen && !_isConnectorRegistrationOpen &&
+                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen && !_isConnectorRegistrationOpen && !_isCsaConnectorOpen &&
                 _gameOasisComposition?.PlayingBridge.Board is null && _gameOasisComposition?.PlayingBridge.IsBusy != true)
             {
                 if (keyboard.IsKeyDown(Keys.PageUp) && _previousKeyboard.IsKeyUp(Keys.PageUp)) _lobbyInput.ChangePage(-1);
@@ -950,7 +988,10 @@ public class Game1 : Game
         {
             if (_presentationServices is not null)
             {
-                if (_isConnectorRegistrationOpen)
+                if (_isCsaConnectorOpen)
+                    Presentation.Pages.Connectors.CsaConnectorScreen.Default.Draw(_presentationServices.Stationery, backgroundMousePosition,
+                        _csaConfigPath, string.IsNullOrEmpty(_csaConnectorMessage) ? _csaConnectorProcess.Status : _csaConnectorMessage, _csaConnectorProcess.IsRunning);
+                else if (_isConnectorRegistrationOpen)
                     Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default.Draw(_presentationServices.Stationery,
                         backgroundMousePosition, _lobbyGuiController.Connectors!.Registrations, _connectorSelectedIndex, IsAnyCgosConnectionRunning, _connectorRegistrationMessage);
                 else if (_isApplicationSettingsOpen)
@@ -1421,7 +1462,11 @@ public class Game1 : Game
             }
             if (_session.UseKind is null)
             {
-                if (_isConnectorRegistrationOpen)
+                if (_isCsaConnectorOpen)
+                {
+                    HandleCsaConnectorClick(point);
+                }
+                else if (_isConnectorRegistrationOpen)
                 {
                     HandleConnectorRegistrationClick(point);
                 }
@@ -3095,6 +3140,9 @@ public class Game1 : Game
                 case LobbyHomeAction.OpenLocalMatch:
                     GuiOperationLog.User("Pressed Local Match button", "Navigate from title to local-match setup");
                     _session.SelectUseKind(GoAppUseKind.LocalPlay);
+                    break;
+                case LobbyHomeAction.OpenCsaConnector:
+                    _isCsaConnectorOpen = true;
                     break;
                 case LobbyHomeAction.OpenOnlineMatch:
                     GuiOperationLog.User("Pressed CGOS button", "Navigate from title to CGOS connection selection");
@@ -7522,6 +7570,7 @@ public class Game1 : Game
             Window.ClientSizeChanged -= OnWindowClientSizeChanged;
             Deactivated -= OnGameDeactivated;
             _localMatchProcessLaunch?.Dispose();
+            _csaConnectorProcess.Dispose();
             _cgosBlackConnectionProcess.Dispose();
             _cgosWhiteConnectionProcess.Dispose();
             _cgosAdminProcess.Dispose();
