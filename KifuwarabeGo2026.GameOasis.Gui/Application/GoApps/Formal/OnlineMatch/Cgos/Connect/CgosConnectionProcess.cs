@@ -16,6 +16,7 @@ using System.Threading.Tasks;
 /// </summary>
 public sealed class CgosConnectionProcess : IDisposable
 {
+    private readonly Func<string?>? _registeredExecutable;
     private readonly string _logFolderName;
     private readonly IDesktopLauncher _desktopInstaller;
     private readonly IPlatformExecutableService _platformExecutableService;
@@ -69,11 +70,12 @@ public sealed class CgosConnectionProcess : IDisposable
     public CgosConnectionProcess(
         IDesktopLauncher desktopInstaller,
         IPlatformExecutableService platformExecutableService,
-        string logFolderName = "")
+        string logFolderName = "", Func<string?>? registeredExecutable = null)
     {
         _desktopInstaller = desktopInstaller;
         _platformExecutableService = platformExecutableService;
         _logFolderName = logFolderName.Trim();
+        _registeredExecutable = registeredExecutable;
     }
 
     public string LatestOutput
@@ -960,6 +962,8 @@ public sealed class CgosConnectionProcess : IDisposable
 
     private string GetCgosCommunicationExecutablePath(string repositoryRoot)
     {
+        var registered = _registeredExecutable?.Invoke();
+        if (!string.IsNullOrWhiteSpace(registered)) return Path.GetFullPath(registered);
         var executableFileName = _platformExecutableService.GetFileName(
             "KifuwarabeGo2026.Reference.Communication.Cgos.Host");
         var bundledExecutablePath = Path.Combine(

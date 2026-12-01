@@ -1,6 +1,12 @@
 namespace KifuwarabeGo2026.GameOasis.Application.Catalogs;
 
-public sealed record ConnectorRegistration(string Id, string DisplayName, string Protocol);
+public sealed record ConnectorRegistration(string Id, string DisplayName, string Protocol)
+{
+    public string Version { get; init; } = "1.0.0";
+    public string Transport { get; init; } = "game-oasis.cgos-stdio.v1";
+    public string ExecutablePath { get; init; } = "";
+    public string ManifestPath { get; init; } = "";
+}
 
 public interface IConnectorRegistrationStore
 {
@@ -16,7 +22,18 @@ public sealed class ConnectorRegistrationCatalog
     public static ConnectorRegistration BundledCgos { get; } = new(CgosId, "CGOS コネクター", "CGOS");
     private readonly IConnectorRegistrationStore _store;
     public IReadOnlyList<ConnectorRegistration> Registrations { get; private set; }
-    public bool IsCgosRegistered => Registrations.Any(item => item.Id == CgosId);
+    public ConnectorRegistration? Cgos => Registrations.FirstOrDefault(item => item.Protocol == "CGOS" && item.Transport == "game-oasis.cgos-stdio.v1");
+    public bool IsCgosRegistered => Cgos is not null;
+
+    public void Register(ConnectorRegistration registration)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        if (string.IsNullOrWhiteSpace(registration.Id) || string.IsNullOrWhiteSpace(registration.DisplayName))
+            throw new ArgumentException("Connector ID and name are required.");
+        var exists = Registrations.Any(item => item.Id == registration.Id);
+        Commit(exists ? Registrations.Select(item => item.Id == registration.Id ? registration : item).ToArray()
+            : Registrations.Append(registration).ToArray());
+    }
 
     public ConnectorRegistrationCatalog(IConnectorRegistrationStore store)
     {

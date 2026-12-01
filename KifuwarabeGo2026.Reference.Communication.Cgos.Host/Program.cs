@@ -17,6 +17,12 @@ internal static class Program
     public static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args is ["--connector-info"])
+        {
+            var manifest = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "connector.json"));
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonDocument.Parse(manifest).RootElement));
+            return 0;
+        }
 
         CgosClientOptions options;
         try

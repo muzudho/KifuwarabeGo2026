@@ -42,6 +42,29 @@ internal static class ConnectorRegistrationChecks
             try { failing.Remove(ConnectorRegistrationCatalog.CgosId); throw new Exception("Expected failed save"); }
             catch (IOException) { }
             Check(failing.IsCgosRegistered, "Failed save preserves current registration");
+            var executable = Path.Combine(directory, "Connector.exe");
+            var manifestPath = Path.Combine(directory, "connector.json");
+            File.WriteAllText(executable, "not executed");
+            var metadata = new { schemaVersion = 1, id = ConnectorRegistrationCatalog.CgosId,
+                displayName = "External CGOS", version = "1.0.0", executable = "Connector.exe",
+                protocol = "CGOS", transport = "game-oasis.cgos-stdio.v1" };
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(metadata));
+            var external = ConnectorManifestFile.LoadForExecutable(executable);
+            catalog.Register(external);
+            catalog.Register(external);
+            catalog = new ConnectorRegistrationCatalog(store);
+            Check(catalog.Registrations.Count == 1 && catalog.Cgos!.ExecutablePath == executable,
+                "External executable survives reload and updates by stable ID");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(metadata).Replace("Connector.exe", "../Connector.exe"));
+            try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected traversal rejection"); }
+            catch (InvalidDataException) { }
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(metadata).Replace("\"schemaVersion\":1", "\"schemaVersion\":99"));
+            try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected schema rejection"); }
+            catch (InvalidDataException) { }
+            File.Delete(manifestPath);
+            try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected missing manifest rejection"); }
+            catch (FileNotFoundException) { }
+            File.Delete(executable);
             var text = "{invalid";
             File.WriteAllText(path, text);
             try { _ = new ConnectorRegistrationCatalog(store); throw new Exception("Expected malformed document failure"); }

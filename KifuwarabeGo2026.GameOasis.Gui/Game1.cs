@@ -76,10 +76,21 @@ using KifuwarabeGo2026.Reference.PlayRoomGui.Go;
 
 public class Game1 : Game
 {
+    private int _connectorSelectedIndex;
     private bool _isConnectorRegistrationOpen;
     private string _connectorRegistrationMessage = "";
     private bool IsCgosConnectorRegistered => _lobbyGuiController.Connectors?.IsCgosRegistered ?? true;
     private bool IsAnyCgosConnectionRunning => _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning;
+
+    private string? GetRegisteredCgosExecutable()
+    {
+        var registered = _lobbyGuiController.Connectors?.Cgos;
+        if (registered is null) throw new InvalidOperationException("CGOS connector is not registered.");
+        if (string.IsNullOrEmpty(registered.ExecutablePath)) return null;
+        var current = KifuwarabeGo2026.GameOasis.Storage.ConnectorManifestFile.LoadForExecutable(registered.ExecutablePath);
+        if (current.Id != registered.Id) throw new InvalidDataException("Connector identity changed. Register it again.");
+        return current.ExecutablePath;
+    }
 
     private void RefreshConnectorRegistration()
     {
@@ -91,23 +102,47 @@ public class Game1 : Game
     {
         var screen = Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default;
         if (screen.Back.IsHit(point)) { _isConnectorRegistrationOpen = false; return; }
+        var registrations = _lobbyGuiController.Connectors!.Registrations;
+        for (var row = 0; row < 3; row++)
+        {
+            var index = _connectorSelectedIndex / 3 * 3 + row;
+            if (index < registrations.Count && Presentation.Pages.Connectors.ConnectorRegistrationScreen.Row(row).Contains(point))
+            { _connectorSelectedIndex = index; return; }
+        }
+        if (screen.Previous.IsHit(point) && _connectorSelectedIndex >= 3) { _connectorSelectedIndex = (_connectorSelectedIndex / 3 - 1) * 3; return; }
+        if (screen.Next.IsHit(point) && (_connectorSelectedIndex / 3 + 1) * 3 < registrations.Count) { _connectorSelectedIndex = (_connectorSelectedIndex / 3 + 1) * 3; return; }
         try
         {
-            if (screen.Add.IsHit(point) && !IsCgosConnectorRegistered)
+            if (screen.Browse.IsHit(point))
+            {
+                if (IsAnyCgosConnectionRunning) { _connectorRegistrationMessage = "接続を終了してから登録してください。"; return; }
+                var executable = _fileDialogService.OpenFile(new OpenFileDialogOptions
+                {
+                    Title = "Select connector executable (connector.json must be beside it)",
+                    Filters = [new FileDialogFilter("Connector executable", ["*.exe"])], CheckFileExists = true,
+                });
+                if (executable is null) return;
+                var entry = KifuwarabeGo2026.GameOasis.Storage.ConnectorManifestFile.LoadForExecutable(executable);
+                _lobbyGuiController.Connectors.Register(entry);
+                _connectorSelectedIndex = _lobbyGuiController.Connectors.Registrations.ToList().FindIndex(item => item.Id == entry.Id);
+                _connectorRegistrationMessage = entry.DisplayName + " v" + entry.Version + " を登録しました。";
+            }
+            else if (screen.Add.IsHit(point) && !IsCgosConnectorRegistered && !IsAnyCgosConnectionRunning)
             {
                 _lobbyGuiController.Connectors!.AddBundledCgos();
                 _connectorRegistrationMessage = "CGOS コネクターを追加しました。";
             }
-            else if (screen.Remove.IsHit(point) && IsCgosConnectorRegistered)
+            else if (screen.Remove.IsHit(point) && registrations.Count > 0)
             {
                 if (IsAnyCgosConnectionRunning)
                 { _connectorRegistrationMessage = "CGOS接続を終了してから削除してください。"; return; }
-                _lobbyGuiController.Connectors!.Remove(KifuwarabeGo2026.GameOasis.Application.Catalogs.ConnectorRegistrationCatalog.CgosId);
+                _lobbyGuiController.Connectors!.Remove(registrations[Math.Clamp(_connectorSelectedIndex, 0, registrations.Count - 1)].Id);
+                _connectorSelectedIndex = Math.Max(0, Math.Min(_connectorSelectedIndex, _lobbyGuiController.Connectors.Registrations.Count - 1));
                 _connectorRegistrationMessage = "登録から削除しました。接続設定は保存されています。";
             }
             RefreshConnectorRegistration();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
         { _connectorRegistrationMessage = "保存できませんでした：" + error.Message; }
     }
 
@@ -291,9 +326,9 @@ public class Game1 : Game
             ? null
             : new LocalMatchProcessLaunchCoordinator(playRoomProcessLauncher);
         _gameOasisCompositionTask = GameOasisGuiComposition.CreateAsync().AsTask();
-        _cgosBlackConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "BlackPlayer");
-        _cgosWhiteConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "PracticePlayer");
-        _cgosAdminProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "Admin");
+        _cgosBlackConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "BlackPlayer", GetRegisteredCgosExecutable);
+        _cgosWhiteConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "PracticePlayer", GetRegisteredCgosExecutable);
+        _cgosAdminProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "Admin", GetRegisteredCgosExecutable);
         _lobbyGuiController = LobbyGuiComposition.CreateDefault();
         RefreshConnectorRegistration();
         _lobbyViewState = _lobbyGuiController.LoadViewState();
@@ -917,7 +952,7 @@ public class Game1 : Game
             {
                 if (_isConnectorRegistrationOpen)
                     Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default.Draw(_presentationServices.Stationery,
-                        backgroundMousePosition, IsCgosConnectorRegistered, IsAnyCgosConnectionRunning, _connectorRegistrationMessage);
+                        backgroundMousePosition, _lobbyGuiController.Connectors!.Registrations, _connectorSelectedIndex, IsAnyCgosConnectionRunning, _connectorRegistrationMessage);
                 else if (_isApplicationSettingsOpen)
                     ApplicationSettingsScreen.Default.Draw(_presentationServices.Stationery, backgroundMousePosition, _applicationSettingsPage, ApplicationSettings.Current.LogRootDirectory, ApplicationSettings.Current.SgfSaveDirectory, ApplicationSettings.Current.ScreenshotSaveDirectory, _lobbyViewState.ApplicationSettingsPath, _lobbyViewState.GtpEngineSettingsPath, _guiLogFiles, _selectedGuiLogIndex, _applicationSettingsMessage);
                 else
