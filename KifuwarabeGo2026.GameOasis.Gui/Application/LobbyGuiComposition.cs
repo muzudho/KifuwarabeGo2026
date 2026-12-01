@@ -26,7 +26,9 @@ internal static class LobbyGuiComposition
         return new LobbyGuiController(
             selectedEngine,
             ApplicationSettings.FilePath,
-            () => (selectedEngine as JsonLinesLobbyEngine)?.CommunicationWarning);
+            () => (selectedEngine as JsonLinesLobbyEngine)?.CommunicationWarning,
+            new KifuwarabeGo2026.GameOasis.Application.Catalogs.ConnectorRegistrationCatalog(
+                new KifuwarabeGo2026.GameOasis.Storage.FileConnectorRegistrationStore()));
     }
 
     private static bool TryCreateHostStartInfo(out Func<ProcessStartInfo> factory)

@@ -9,6 +9,7 @@ using System.Linq;
 /// <summary>ロビーの表示状態と利用者コマンドを描画ループから分離します。</summary>
 public sealed class LobbyGuiController : ILobbyGuiCommands
 {
+    public KifuwarabeGo2026.GameOasis.Application.Catalogs.ConnectorRegistrationCatalog? Connectors { get; }
     private readonly ILobbyEngine _engine;
     private readonly string _applicationSettingsPath;
     private readonly Func<string?> _communicationWarningProvider;
@@ -16,8 +17,10 @@ public sealed class LobbyGuiController : ILobbyGuiCommands
     public LobbyGuiController(
         ILobbyEngine engine,
         string applicationSettingsPath,
-        Func<string?>? communicationWarningProvider = null)
+        Func<string?>? communicationWarningProvider = null,
+        KifuwarabeGo2026.GameOasis.Application.Catalogs.ConnectorRegistrationCatalog? connectors = null)
     {
+        Connectors = connectors;
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         _applicationSettingsPath = applicationSettingsPath ?? throw new ArgumentNullException(nameof(applicationSettingsPath));
         _communicationWarningProvider = communicationWarningProvider ?? (() => null);

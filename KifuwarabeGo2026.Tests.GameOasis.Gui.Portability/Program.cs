@@ -88,6 +88,7 @@ internal static class Program
             if (args.Length == 1 && args[0] == "--lobby-portal")
             {
                 LobbyPortalChecks.Run();
+                ConnectorRegistrationChecks.Run();
                 Console.WriteLine("PASS: Lobby portal navigation, pagination and geometry checks.");
                 return 0;
             }
@@ -99,6 +100,7 @@ internal static class Program
             }
             PortabilityChecks.Run();
             LobbyPortalChecks.Run();
+                ConnectorRegistrationChecks.Run();
             PlayRoomLaunchChecks.Run();
             FormalAdapterBaselineChecks.Run();
             Console.WriteLine(

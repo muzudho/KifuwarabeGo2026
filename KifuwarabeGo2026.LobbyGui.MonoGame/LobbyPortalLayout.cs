@@ -9,6 +9,7 @@ public static class LobbyPortalLayout
     public static Rectangle Panel => new(100, 76, 1720, 932);
     public static Rectangle Engine => new(132, 166, 260, 66);
     public static Rectangle Entry => new(404, 166, 260, 66);
+    public static Rectangle Connectors => new(676, 166, 196, 66);
     public static Rectangle Settings => new(884, 166, 180, 66);
     public static Rectangle UpdateInstaller => new(1076, 166, 350, 66);
     public static Rectangle OpenInstaller => new(1438, 166, 350, 66);

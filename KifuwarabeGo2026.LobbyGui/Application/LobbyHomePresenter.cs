@@ -7,7 +7,7 @@ public static class LobbyHomePresenter
     public static IReadOnlyList<LobbyHomeItem> Catalog { get; } = Array.AsReadOnly(new LobbyHomeItem[]
     {
         new(LobbyHomeTarget.LocalMatch, "囲碁ローカルマッチ", "GTP対応エンジンや人間で対局", LobbyHomeAccent.Formal),
-        new(LobbyHomeTarget.OnlineMatch, "囲碁オンラインマッチ（CGOS）", "GTP対応エンジンをCGOSへ接続・観戦", LobbyHomeAccent.Formal),
+        new(LobbyHomeTarget.OnlineMatch, "CGOS コネクター", "囲碁エンジンをCGOSへ接続・対局・観戦", LobbyHomeAccent.Formal),
         new(LobbyHomeTarget.CaptureGame, "ポン抜き", "石を取る囲碁ゲーム", LobbyHomeAccent.Casual),
         new(LobbyHomeTarget.ReferenceGo, "コンピューター囲碁サンプル", "開発者向けのプレイルーム・リファレンス実装", LobbyHomeAccent.Platform),
     });

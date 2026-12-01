@@ -39,7 +39,7 @@ internal static class LobbyPortalChecks
         Check(empty.PageIndex == 0 && empty.PageCount == 1 && empty.VisibleItems.Count == 0 && empty.Select(0) is null, "Empty catalog");
         Check(home.Select(-1) is null && home.Select(4) is null, "Invalid visible index");
 
-        var controls = new[] { LobbyPortalLayout.Engine, LobbyPortalLayout.Entry, LobbyPortalLayout.Settings,
+        var controls = new[] { LobbyPortalLayout.Engine, LobbyPortalLayout.Entry, LobbyPortalLayout.Connectors, LobbyPortalLayout.Settings,
             LobbyPortalLayout.UpdateInstaller, LobbyPortalLayout.OpenInstaller, LobbyPortalLayout.Previous, LobbyPortalLayout.Next }
             .Concat(Enumerable.Range(0, 4).Select(LobbyPortalLayout.Card)).ToArray();
         for (var i = 0; i < controls.Length; i++)

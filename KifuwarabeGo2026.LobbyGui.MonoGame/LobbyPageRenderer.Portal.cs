@@ -9,6 +9,7 @@ public sealed partial class LobbyPageRenderer
     {
         DrawMenu(LobbyPortalLayout.Engine, "エンジン登録", mouse, 0);
         DrawMenu(LobbyPortalLayout.Entry, "エントリー登録", mouse, 1);
+        DrawMenu(LobbyPortalLayout.Connectors, "コネクター登録", mouse, 5);
         DrawMenu(LobbyPortalLayout.Settings, "設定", mouse, 2);
         DrawMenu(LobbyPortalLayout.UpdateInstaller, "インストーラーを更新", mouse, 3);
         DrawMenu(LobbyPortalLayout.OpenInstaller, "インストーラーを起動", mouse, 4);

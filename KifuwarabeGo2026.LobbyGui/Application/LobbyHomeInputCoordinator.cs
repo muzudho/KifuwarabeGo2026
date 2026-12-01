@@ -4,7 +4,7 @@ namespace KifuwarabeGo2026.LobbyGui.Application;
 public sealed class LobbyHomeInputCoordinator
 {
     private readonly LobbyNavigationController _navigation;
-    private readonly IReadOnlyList<LobbyHomeItem> _catalog;
+    private IReadOnlyList<LobbyHomeItem> _catalog;
     public int PageIndex { get; private set; }
     public LobbyHomePresentation Home => LobbyHomePresenter.Create(PageIndex, _catalog);
 
@@ -12,6 +12,12 @@ public sealed class LobbyHomeInputCoordinator
     {
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _catalog = (catalog ?? LobbyHomePresenter.Catalog).ToArray();
+    }
+
+    public void SetCatalog(IReadOnlyList<LobbyHomeItem> catalog)
+    {
+        _catalog = catalog.ToArray();
+        PageIndex = Math.Clamp(PageIndex, 0, Home.PageCount - 1);
     }
 
     public LobbyPage CurrentPage => _navigation.CurrentPage;
@@ -41,7 +47,7 @@ public sealed class LobbyHomeInputCoordinator
             case LobbyHomeTarget.ReferenceGo:
                 return LobbyHomeAction.OpenReferenceGo;
             case LobbyHomeTarget.OnlineMatch:
-                return LobbyHomeAction.OpenOnlineMatch;
+                return _catalog.Any(item => item.Target == target) ? LobbyHomeAction.OpenOnlineMatch : LobbyHomeAction.None;
             case LobbyHomeTarget.EngineProfiles:
                 return LobbyHomeAction.ManageEngineProfiles;
             case LobbyHomeTarget.EntryProfiles:

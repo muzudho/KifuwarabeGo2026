@@ -266,7 +266,7 @@ public sealed class CgosLoginRenderer
 
         if (session.CgosConnectionFlowKind == CgosConnectionFlowKind.ConnectionStart)
         {
-            new Headline("CGOS CLIENT", new Vector2(panel.X + 58, panel.Y + 58), new Color(255, 230, 160), 1.0f).Draw(_drawingContext);
+            new Headline("CGOS CONNECTOR", new Vector2(panel.X + 58, panel.Y + 58), new Color(255, 230, 160), 1.0f).Draw(_drawingContext);
             DrawCgosConnectionStartPanel(session, mousePoint);
             return;
         }

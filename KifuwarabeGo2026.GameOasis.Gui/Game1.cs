@@ -76,6 +76,41 @@ using KifuwarabeGo2026.Reference.PlayRoomGui.Go;
 
 public class Game1 : Game
 {
+    private bool _isConnectorRegistrationOpen;
+    private string _connectorRegistrationMessage = "";
+    private bool IsCgosConnectorRegistered => _lobbyGuiController.Connectors?.IsCgosRegistered ?? true;
+    private bool IsAnyCgosConnectionRunning => _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning;
+
+    private void RefreshConnectorRegistration()
+    {
+        _lobbyInput.SetCatalog(LobbyHomePresenter.Catalog.Where(item =>
+            item.Target != LobbyHomeTarget.OnlineMatch || IsCgosConnectorRegistered).ToArray());
+    }
+
+    private void HandleConnectorRegistrationClick(Point point)
+    {
+        var screen = Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default;
+        if (screen.Back.IsHit(point)) { _isConnectorRegistrationOpen = false; return; }
+        try
+        {
+            if (screen.Add.IsHit(point) && !IsCgosConnectorRegistered)
+            {
+                _lobbyGuiController.Connectors!.AddBundledCgos();
+                _connectorRegistrationMessage = "CGOS コネクターを追加しました。";
+            }
+            else if (screen.Remove.IsHit(point) && IsCgosConnectorRegistered)
+            {
+                if (IsAnyCgosConnectionRunning)
+                { _connectorRegistrationMessage = "CGOS接続を終了してから削除してください。"; return; }
+                _lobbyGuiController.Connectors!.Remove(KifuwarabeGo2026.GameOasis.Application.Catalogs.ConnectorRegistrationCatalog.CgosId);
+                _connectorRegistrationMessage = "登録から削除しました。接続設定は保存されています。";
+            }
+            RefreshConnectorRegistration();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        { _connectorRegistrationMessage = "保存できませんでした：" + error.Message; }
+    }
+
     private const string ProductTitle = "Kifuwarabe Go 2026 GUI";
     private readonly GraphicsDeviceManager _graphics;
     private readonly IClipboardService _clipboardService;
@@ -260,6 +295,7 @@ public class Game1 : Game
         _cgosWhiteConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "PracticePlayer");
         _cgosAdminProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "Admin");
         _lobbyGuiController = LobbyGuiComposition.CreateDefault();
+        RefreshConnectorRegistration();
         _lobbyViewState = _lobbyGuiController.LoadViewState();
         if (!string.IsNullOrWhiteSpace(_lobbyViewState.CommunicationWarning))
             GuiOperationLog.App("Lobby engine communication fallback", _lobbyViewState.CommunicationWarning);
@@ -397,6 +433,8 @@ public class Game1 : Game
             Exit();
         }
 
+        if (acceptsInput && _isConnectorRegistrationOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape))
+            _isConnectorRegistrationOpen = false;
         if (acceptsInput)
             UpdateScreenshotKeyboardInput(keyboard);
 
@@ -434,7 +472,7 @@ public class Game1 : Game
         if (_session.UseKind is null)
         {
             if (acceptsInput && _inputArmed && _lobbyInput.CurrentPage == LobbyPage.Home &&
-                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen &&
+                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen && !_isConnectorRegistrationOpen &&
                 _gameOasisComposition?.PlayingBridge.Board is null && _gameOasisComposition?.PlayingBridge.IsBusy != true)
             {
                 if (keyboard.IsKeyDown(Keys.PageUp) && _previousKeyboard.IsKeyUp(Keys.PageUp)) _lobbyInput.ChangePage(-1);
@@ -877,7 +915,10 @@ public class Game1 : Game
         {
             if (_presentationServices is not null)
             {
-                if (_isApplicationSettingsOpen)
+                if (_isConnectorRegistrationOpen)
+                    Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default.Draw(_presentationServices.Stationery,
+                        backgroundMousePosition, IsCgosConnectorRegistered, IsAnyCgosConnectionRunning, _connectorRegistrationMessage);
+                else if (_isApplicationSettingsOpen)
                     ApplicationSettingsScreen.Default.Draw(_presentationServices.Stationery, backgroundMousePosition, _applicationSettingsPage, ApplicationSettings.Current.LogRootDirectory, ApplicationSettings.Current.SgfSaveDirectory, ApplicationSettings.Current.ScreenshotSaveDirectory, _lobbyViewState.ApplicationSettingsPath, _lobbyViewState.GtpEngineSettingsPath, _guiLogFiles, _selectedGuiLogIndex, _applicationSettingsMessage);
                 else
                     _presentationServices.Presentation.DrawTitle(_session, backgroundMousePosition,
@@ -1345,7 +1386,11 @@ public class Game1 : Game
             }
             if (_session.UseKind is null)
             {
-                if (_isApplicationSettingsOpen)
+                if (_isConnectorRegistrationOpen)
+                {
+                    HandleConnectorRegistrationClick(point);
+                }
+                else if (_isApplicationSettingsOpen)
                 {
                     HandleApplicationSettingsClick(point);
                 }
@@ -2986,6 +3031,12 @@ public class Game1 : Game
 
     private bool TryHandleTitleMenuClick(Point point)
     {
+        if (_lobbyInput.CurrentPage == LobbyPage.Home && LobbyPortalLayout.Connectors.Contains(point))
+        {
+            _isConnectorRegistrationOpen = true;
+            _connectorRegistrationMessage = "";
+            return true;
+        }
         if (_lobbyInput.CurrentPage != LobbyPage.Home && TitleScreen.Default.BackButton.IsHit(point))
         {
             _lobbyInput.OpenHome();
@@ -3700,6 +3751,7 @@ public class Game1 : Game
 
     private void ToggleCgosPlayerConnectionProcess(GoStone stone)
     {
+        if (!IsCgosConnectorRegistered) return;
         var process = stone == GoStone.Black ? _cgosBlackConnectionProcess : _cgosWhiteConnectionProcess;
         if (process.IsRunning)
         {
