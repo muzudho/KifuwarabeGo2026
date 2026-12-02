@@ -129,7 +129,7 @@ public sealed class SelectEntryPresenter
                 var passwordVisible = _visibleClientIdentityPasswords.Contains(identity.Id);
                 var passwordText = string.IsNullOrEmpty(identity.LoginPass)
                     ? "-"
-                    : passwordVisible ? identity.LoginPass : new string('●', identity.LoginPass.Length);
+                    : global::GameOasis.Shared.Gui.UniversalForms.FormFields.Display(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("ClientIdentityPassword"),identity.LoginPass,passwordVisible,empty: "");
                 drawingContext.DrawFittedText(passwordText, new Rectangle(bounds.X + 260, bounds.Y + 10, 132, 40), Color.White, 0.36f);
                 DrawEyeButton(GetPasswordVisibilityBounds(bounds), passwordVisible, mousePoint, drawingContext);
                 drawingContext.DrawDynamicText(string.IsNullOrEmpty(identity.Comment) ? "-" : identity.Comment, new Rectangle(bounds.X + 446, bounds.Y + 10, bounds.Width - 462, 40), Color.White, 0.34f);

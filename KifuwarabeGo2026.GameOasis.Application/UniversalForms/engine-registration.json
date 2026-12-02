@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "engine-registration",
+  "fields": [
+    {
+      "id": "DisplayName",
+      "label": "DISPLAY",
+      "type": "string"
+    },
+    {
+      "id": "ExecutablePath",
+      "label": "EXE",
+      "type": "file"
+    },
+    {
+      "id": "WorkingDirectory",
+      "label": "WORKDIR",
+      "type": "file"
+    },
+    {
+      "id": "Arguments",
+      "label": "ARGS",
+      "type": "string"
+    }
+  ]
+}

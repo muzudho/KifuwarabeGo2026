@@ -4878,50 +4878,25 @@ public partial class Game1 : Game
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(profile.DisplayName))
-        {
-            warning = "Display name is required.";
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(profile.Host))
-        {
-            warning = "Host is required.";
-            return false;
-        }
-
-        if (!int.TryParse(_session.CgosConnectionPortDraft.Trim(), out var port) || port < 1 || port > 65535)
-        {
-            warning = "Port must be 1-65535.";
-            return false;
-        }
+        warning=ValidateCgosDestinationDraft();
+        if(warning.Length>0) return false;
+        var port=int.Parse(_session.CgosConnectionPortDraft.Trim(),System.Globalization.CultureInfo.InvariantCulture);
 
         profile = profile with { Port = port };
         warning = "";
         return true;
     }
 
+    private string ValidateCgosDestinationDraft()
+    {
+        var form=OasisGo.Connectors.Cgos.Application.UniversalForms.CgosDestinationForm.Definition;
+        var values=form.Fields.ToDictionary(field=>field.Id,field=>_session.GetCgosConnectionEditFieldText(Enum.Parse<CgosConnectionProfileEditField>(field.Id)));
+        return form.ValidateDraft(values) ?? "";
+    }
+
     private void UpdateCgosConnectionEditWarning()
     {
-        if (string.IsNullOrWhiteSpace(_session.CgosConnectionEditDraft.DisplayName))
-        {
-            _session.SetCgosConnectionEditWarning("Display name is required.");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(_session.CgosConnectionEditDraft.Host))
-        {
-            _session.SetCgosConnectionEditWarning("Host is required.");
-            return;
-        }
-
-        if (!int.TryParse(_session.CgosConnectionPortDraft.Trim(), out var port) || port < 1 || port > 65535)
-        {
-            _session.SetCgosConnectionEditWarning("Port must be 1-65535.");
-            return;
-        }
-
-        _session.SetCgosConnectionEditWarning("");
+        _session.SetCgosConnectionEditWarning(ValidateCgosDestinationDraft());
     }
 
     private void OnTextInput(object? sender, TextInputEventArgs e)

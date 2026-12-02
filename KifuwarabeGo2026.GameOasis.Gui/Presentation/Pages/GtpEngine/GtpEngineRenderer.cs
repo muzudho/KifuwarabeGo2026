@@ -393,10 +393,23 @@ public sealed class GtpEngineRenderer
 
         if (!session.IsLobbyEngineSettings)
         {
-        DrawGtpEngineEditField(session, GtpEngineProfileEditField.DisplayName, "DISPLAY", mousePoint);
-        DrawGtpEngineEditField(session, GtpEngineProfileEditField.ExecutablePath, "EXE", mousePoint);
-        DrawGtpEngineEditField(session, GtpEngineProfileEditField.WorkingDirectory, "WORKDIR", mousePoint);
-        DrawGtpEngineEditField(session, GtpEngineProfileEditField.Arguments, "ARGS", mousePoint);
+        var fields=global::KifuwarabeGo2026.GameOasis.Application.UniversalForms.EngineRegistrationForm.Definition.Fields.ToArray();
+        var form=new global::GameOasis.Shared.UniversalForms.FormDefinition(1,"engine-registration",fields);
+        var activeIndex=session.ActiveGtpEngineEditField is { } activeField ? Array.FindIndex(fields,f=>f.Id==activeField.ToString()) : (int?)null;
+        global::GameOasis.Shared.Gui.UniversalForms.UniversalFormEditor.Draw(_drawingContext,form,
+            i=>session.GetGtpEngineEditFieldText(Enum.Parse<GtpEngineProfileEditField>(fields[i].Id)),
+            i=> {var field=Enum.Parse<GtpEngineProfileEditField>(fields[i].Id);var row=GtpEngineEditPanelFieldRowBounds(field);var box=GtpEngineEditPanelFieldTextBounds(field);return new(new Rectangle(row.X+16,box.Y+7,116,40),box);},
+            new(activeIndex,session.GtpEngineEditCaretIndex,session.GtpEngineEditSelectionStart,session.GtpEngineEditSelectionLength),mousePoint,underline:true,scale:.42f);
+        foreach(var definition in fields)
+        {
+            var field=Enum.Parse<GtpEngineProfileEditField>(definition.Id);var box=GtpEngineEditPanelFieldTextBounds(field);var active=field==session.ActiveGtpEngineEditField;
+            if(GtpEngineEditableTextFields.Contains(field))
+            {
+                DrawTabNavigationHint(GtpEngineEditPanelFieldRowBounds(field),Array.IndexOf(GtpEngineEditableTextFields,field),session.ActiveGtpEngineEditField is { } current ? Array.IndexOf(GtpEngineEditableTextFields,current) : -1,GtpEngineEditableTextFields.Length);
+                DrawEditableTextEditHint(active,box.Contains(mousePoint),box);
+            }
+            else if(box.Contains(mousePoint) && !active) {_changeActionBadge.SetAnchorBounds(box);_changeActionBadge.Show();_changeActionBadge.Draw(_drawingContext);}
+        }
         }
         else DrawText(session.GtpEngineEditDraft.DisplayName, new Vector2(AddPanelControlX, 300), Color.White, 0.5f);
 
@@ -633,41 +646,6 @@ public sealed class GtpEngineRenderer
         DrawButton(previousBounds, "PREV", false, mousePoint, enabled: pageIndex > 0, scale: 0.34f);
         DrawFittedText($"PAGE {pageIndex + 1} / {pageCount}", labelBounds, new Color(227, 224, 210), 0.38f);
         DrawButton(nextBounds, "NEXT", false, mousePoint, enabled: pageIndex < pageCount - 1, scale: 0.34f);
-    }
-
-
-    private void DrawGtpEngineEditField(GoAppSession session, GtpEngineProfileEditField field, string label, Point mousePoint)
-    {
-        var bounds = GtpEngineEditPanelFieldRowBounds(field);
-        var active = session.ActiveGtpEngineEditField == field;
-        var text = session.GetGtpEngineEditFieldText(field);
-
-        var textBounds = GtpEngineEditPanelFieldTextBounds(field);
-        var hovered = textBounds.Contains(mousePoint);
-        DrawText(label, new Vector2(bounds.X + 16, textBounds.Y + 7), new Color(180, 195, 195), 0.36f);
-        DrawRoundedFill(new Rectangle(textBounds.X, textBounds.Bottom + 2, textBounds.Width, 5), 2, active ? new Color(147, 244, 200) : hovered ? new Color(185, 196, 255) : new Color(100, 110, 145));
-        if (GtpEngineEditableTextFields.Contains(field))
-            DrawTabNavigationHint(
-                bounds,
-                Array.IndexOf(GtpEngineEditableTextFields, field),
-                session.ActiveGtpEngineEditField is { } activeField ? Array.IndexOf(GtpEngineEditableTextFields, activeField) : -1,
-                GtpEngineEditableTextFields.Length);
-        if (active)
-            DrawTextBoxSelection(text, session.GtpEngineEditSelectionStart, session.GtpEngineEditSelectionLength, textBounds, 0.42f);
-        DrawFittedText(string.IsNullOrEmpty(text) ? "-" : text, textBounds, Color.White, 0.42f);
-        if (active)
-        {
-            DrawTextBoxCaret(text, session.GtpEngineEditCaretIndex, textBounds, 0.42f);
-        }
-
-        if (GtpEngineEditableTextFields.Contains(field))
-            DrawEditableTextEditHint(active, hovered, textBounds);
-        else if (hovered && !active)
-        {
-            _changeActionBadge.SetAnchorBounds(textBounds);
-            _changeActionBadge.Show();
-            _changeActionBadge.Draw(_drawingContext);
-        }
     }
 
 

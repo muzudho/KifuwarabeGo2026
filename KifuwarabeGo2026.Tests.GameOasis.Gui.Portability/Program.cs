@@ -14,6 +14,7 @@ internal static class Program
             Console.WriteLine(JsonSerializer.Serialize(new { pid = Environment.ProcessId, root = KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root }));
             Console.Out.Flush(); _ = Console.ReadLine(); return 0;
         }
+        if (args is ["--common-forms"]) { CommonFormsChecks.Run(); return 0; }
         if (args is ["--universal-forms"]) { UniversalFormsChecks.Run(); return 0; }
         if (args is ["--connector-updates"]) { ConnectorUpdateChecks.Run().GetAwaiter().GetResult(); return 0; }
         if (args is ["--connector-updates-published"]) { ConnectorUpdateChecks.CheckPublished().GetAwaiter().GetResult(); return 0; }

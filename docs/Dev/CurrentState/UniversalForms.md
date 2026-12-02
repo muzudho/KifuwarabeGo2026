@@ -34,8 +34,24 @@ UniversalFormView はページ単位の行を生成します。Page / PageCount 
 
 secret は表示を伏せ、JSON・通知では既定で除外します。認証のため必要な場合だけ `includeSecrets: true` または `IncludeSecretsInMessages = true` を明示します。その JSON をログへ出さない責任は通信アダプター側にあります。secret は暗号化保存を意味しません。
 
-## 移行状況
+## ゲーム間で共用する GUI の移行状況
 
-今回の切り出しは共通基盤と既存エンジン画面の行描画・編集補助までです。CGOS / CSA の接続先画面、既存 GTP 定義 JSON のフォーマット、プロトコルへの変換は変更していません。次の段階で接続先登録を生成フォームへ移行できます。
+対象は複数のゲームで共用できる GUI のまとまりです。囲碁固有のコミ・ルール・盤サイズ・持ち時間の編集、盤面、棋譜、評価グラフは対象外です。インストーラーの内部管理 UI も今回の対象に含めません。
 
-UniversalFormsChecks で定義・型付き値の往復、必須・範囲・選択肢検証、読み込み失敗時の原子性、即時 action、秘密値の除外・伏字、既存 GTP 型の変換を検証します。
+| GUI | 定義の所有元 | 使用する共通機構 |
+| --- | --- | --- |
+| CGOS 接続先選択・編集 | OasisGo.Connectors.Cgos.Application/UniversalForms | ServerDestinationList / UniversalFormEditor / 共通の入力検証 |
+| CSA 接続先選択・編集 | OasisShogi.Connectors.Csa.Application/UniversalForms | 同じ一覧・生成エディター・入力判定 / FormDraft |
+| CGOS 接続時の認証情報 | OasisGo.Connectors.Cgos.Gui/UniversalForms | 資格情報の項目定義と伏字表示 |
+| 共通エンジン登録 | GameOasis.Application/UniversalForms | JSON から４項目を生成する UniversalFormEditor |
+| エンジンオプション | 既存のエンジン定義を ToFormField で変換 | FormRowRenderer / FormEditing（前段階で移行済み） |
+| エントリー登録・クライアント認証情報 | GameOasis.Gui/UniversalForms | FormFields / FormChoiceButtons / secret 表示・明示的な表示切替 |
+| ゲーム共通のアプリ保存先・設定ファイル | GameOasis.Gui/UniversalForms | パス項目定義と FormFields |
+
+定義 JSON は所有プロジェクトの EmbeddedResource です。FormResources が読み込みます。ホストの座標と書式を FormEditorLayout で渡すことで、CGOS と CSA は同じ生成エディターを使用します。UniversalFormEditor.Hit も同じ定義・配置を使うため、描画とクリックの対応が一致します。キーボード、IME、ファイル・フォルダーのダイアログはホストの入力サービスへ委譲します。
+
+FormDraft は編集中の不完全な文字列を保持します。空欄や途中の数値入力を拒否せず、保存時に一括検証します。CSA の編集中データは FormDraft が所有し、既存 Draft 配列の呼出元にも互換性を保っています。
+
+接続先 ID、既存の保存 JSON 形式、保存場所、ログイン情報、プロトコル起動処理は維持します。ホスト名の空白・制御文字、CSA の認証文字種、Wi-Fi SSID のバイト数などのプロトコル固有検証は所有モジュールに残します。UniversalForms はサーバー接続やエンジン起動を行いません。
+
+UniversalFormsChecks に加え、CommonFormsChecks で両ゲームの定義、同じ生成エディターの入力判定、数値検証、型付き値、伏字と表示切替、CSA の保存互換性と検証失敗時の保存保持を確認します。

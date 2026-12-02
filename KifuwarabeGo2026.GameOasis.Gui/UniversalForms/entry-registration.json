@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "entry-registration",
+  "fields": [
+    {
+      "id": "DisplayName",
+      "label": "ENTRY NAME",
+      "type": "string"
+    },
+    {
+      "id": "ClientIdentityHandle",
+      "label": "HANDLE",
+      "type": "string"
+    },
+    {
+      "id": "ClientIdentityPassword",
+      "label": "PASSWORD",
+      "type": "string",
+      "secret": true
+    },
+    {
+      "id": "ClientIdentityComment",
+      "label": "COMMENT",
+      "type": "string"
+    },
+    {
+      "id": "Engine",
+      "label": "ENGINE",
+      "type": "string"
+    },
+    {
+      "id": "EntryType",
+      "label": "ENTRY TYPE",
+      "type": "enum",
+      "choices": [
+        {
+          "value": "HUMAN"
+        },
+        {
+          "value": "ENGINE"
+        }
+      ]
+    }
+  ]
+}

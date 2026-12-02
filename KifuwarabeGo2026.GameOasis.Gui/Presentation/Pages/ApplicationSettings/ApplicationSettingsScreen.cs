@@ -113,7 +113,7 @@ public sealed class ApplicationSettingsScreen
         {
             foreach (var link in LogItemLinks) link.ActionBadge?.Hide();
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 354, 1070, 180), "ROOT FOLDER", new Color(67, 112, 118));
-            DrawValueField(drawingContext, string.Empty, logRoot, LogRootLink, mousePoint);
+            DrawValueField(drawingContext, "LogRoot", logRoot, LogRootLink, mousePoint);
             drawingContext.DrawFittedText("GUI   " + Path.Combine(logRoot, "Gui"), new Rectangle(440, 452, 1050, 24), new Color(180, 195, 195), 0.30f);
             drawingContext.DrawFittedText("CGOS  " + Path.Combine(logRoot, "Cgos"), new Rectangle(440, 480, 1050, 24), new Color(180, 195, 195), 0.30f);
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 548, 1070, 282), "RECENT GUI LOGS", new Color(76, 91, 126));
@@ -137,17 +137,17 @@ public sealed class ApplicationSettingsScreen
         else if (page == ApplicationSettingsPage.OtherFolders)
         {
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 354, 1070, 152), "SGF", new Color(67, 112, 118));
-            DrawValueField(drawingContext, string.Empty, string.IsNullOrWhiteSpace(sgfSaveDirectory) ? "(NOT SET - FIRST SAVE WILL BE REMEMBERED)" : sgfSaveDirectory, SgfFolderLink, mousePoint);
+            DrawValueField(drawingContext, "SgfFolder", string.IsNullOrWhiteSpace(sgfSaveDirectory) ? "(NOT SET - FIRST SAVE WILL BE REMEMBERED)" : sgfSaveDirectory, SgfFolderLink, mousePoint);
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 548, 1070, 174), "SCREENSHOT", new Color(76, 91, 126));
-            DrawValueField(drawingContext, string.Empty, screenshotSaveDirectory, ScreenshotFolderLink, mousePoint);
+            DrawValueField(drawingContext, "ScreenshotFolder", screenshotSaveDirectory, ScreenshotFolderLink, mousePoint);
             drawingContext.DrawFittedText("Ctrl + P captures the whole game window, including its frame.", new Rectangle(440, 656, 1020, 28), new Color(180, 195, 195), 0.30f);
         }
         else if (page == ApplicationSettingsPage.Other)
         {
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 354, 1070, 152), "APPLICATION", new Color(67, 112, 118));
-            DrawValueField(drawingContext, string.Empty, applicationSettingsPath, ApplicationSettingsFileLink, mousePoint);
+            DrawValueField(drawingContext, "ApplicationFile", applicationSettingsPath, ApplicationSettingsFileLink, mousePoint);
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 548, 1070, 152), "ENGINE", new Color(76, 91, 126));
-            DrawValueField(drawingContext, string.Empty, engineSettingsPath, EngineSettingsFileLink, mousePoint);
+            DrawValueField(drawingContext, "EngineFile", engineSettingsPath, EngineSettingsFileLink, mousePoint);
         }
         else
         {
@@ -190,14 +190,16 @@ public sealed class ApplicationSettingsScreen
         testButton.Draw(mousePoint, drawingContext);
     }
 
-    private static void DrawValueField(KfwStationeryDrawingTools drawingContext, string label, string value, LinkUnderline link, Point mousePoint)
+    private static void DrawValueField(KfwStationeryDrawingTools drawingContext, string fieldId, string value, LinkUnderline link, Point mousePoint)
     {
+        var definition = global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.ApplicationSettingsForm.Definition.Field(fieldId);
+        var label = "";
         var bounds = link.Bounds;
         var hovered = bounds.Contains(mousePoint);
         if (!string.IsNullOrWhiteSpace(label))
             drawingContext.DrawText(label, new Vector2(bounds.X + 8, bounds.Y), new Color(180, 195, 195), 0.34f);
         var valueY = string.IsNullOrWhiteSpace(label) ? bounds.Y + 16 : bounds.Y + 30;
-        drawingContext.DrawFittedText(value, new Rectangle(bounds.X + 8, valueY, bounds.Width - (hovered ? 132 : 16), 28), Color.White, 0.32f);
+        global::GameOasis.Shared.Gui.UniversalForms.FormFields.Text(definition,value,new Rectangle(bounds.X + 8,valueY,bounds.Width-(hovered ? 132 : 16),28),drawingContext.DrawFittedText,.32f);
         link.UpdatePointer(mousePoint);
         link.Draw(drawingContext);
     }

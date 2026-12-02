@@ -10,7 +10,7 @@ public enum CsaCommand { None, Back, Add, Edit, Duplicate, Delete, ConfirmDelete
 /// <summary>CSA destination management and connection screens, independent of the Game Oasis host.</summary>
 public static class CsaConnectorScreens
 {
-    public static readonly string[] FieldLabels = ["名前", "ホスト", "ポート", "ログイン名", "パスワード", "メモ", "接続待ち（秒）", "応答待ち（秒）"];
+    public static readonly string[] FieldLabels = OasisShogi.Connectors.Csa.Application.UniversalForms.CsaDestinationForm.Definition.Fields.Select(field => field.Label).ToArray();
     public static Rectangle Row(int slot) => new(180, 282 + slot * 96, 1500, 80);
     public static Rectangle Field(int index) => new(510, 240 + index * 77, 1120, 54);
     private static readonly Dictionary<CsaCommand, (Rectangle Bounds, string Label)> Buttons = new()
@@ -58,20 +58,10 @@ public static class CsaConnectorScreens
         Text(state.IsEditing ? "CSA 接続先の編集" : state.IsConnection ? "CSA 接続" : "CSA 接続先登録", 180, 128, 1200, 70, .7f);
         if (state.IsEditing)
         {
-            for (var i = 0; i < state.Draft.Length; i++)
-            {
-                var field = Field(i); var active = state.ActiveField == i;
-                Text(FieldLabels[i], 180, field.Y + 8, 300, 42, .4f, new Color(145, 220, 200));
-                draw.FillRectangle(field, active ? new Color(40, 60, 70) : new Color(14, 18, 24));
-                var value = i == 4 ? new string('*', state.Draft[i].Length) : state.Draft[i];
-                Text(value, field.X + 12, field.Y + 8, field.Width - 24, 40, .4f);
-                if (active)
-                {
-                    var prefix = value[..Math.Clamp(caret, 0, value.Length)];
-                    var x = Math.Min(field.Right - 10, field.X + 12 + (int)(draw.MeasureText(prefix).X * .4f));
-                    draw.FillRectangle(new(x, field.Y + 9, 2, 35), new Color(160, 235, 225));
-                }
-            }
+            global::GameOasis.Shared.Gui.UniversalForms.UniversalFormEditor.Draw(draw,
+                OasisShogi.Connectors.Csa.Application.UniversalForms.CsaDestinationForm.Definition,i=>state.Draft[i],
+                i=>new(new Rectangle(180,Field(i).Y+8,300,42),Field(i)),
+                new(state.ActiveField,caret),mouse);
             Text(state.Message, 180, 867, 1450, 36, .32f, new Color(255, 195, 140));
         }
         else if (state.IsConnection)
@@ -95,9 +85,8 @@ public static class CsaConnectorScreens
             {
                 var index = state.Page * 5 + slot; if (index >= state.Catalog.Profiles.Count) break;
                 var profile = state.Catalog.Profiles[index]; var row = Row(slot);
-                draw.FillRectangle(row, index == state.SelectedIndex ? new Color(34, 77, 76) : new Color(15, 20, 27));
-                Text(profile.DisplayName, row.X + 16, row.Y + 8, 1430, 36, .44f);
-                Text($"{profile.Host}:{profile.Port}   {profile.Note}", row.X + 16, row.Y + 46, 1430, 30, .3f, new Color(170, 193, 198));
+                global::GameOasis.Shared.Gui.UniversalForms.ServerDestinationList.DrawRow(draw,
+                    new(profile.Id,profile.DisplayName,profile.Host,profile.Port),row,index,index==state.SelectedIndex,mouse);
             }
             if (state.Catalog.Profiles.Count == 0) Text("接続先がありません。ADD または IMPORT JSON... で追加してください。", 180, 310, 1450, 60, .4f);
             Text($"PAGE {state.Page + 1} / {Math.Max(1, (state.Catalog.Profiles.Count + 4) / 5)}", 510, 754, 800, 42, .35f);

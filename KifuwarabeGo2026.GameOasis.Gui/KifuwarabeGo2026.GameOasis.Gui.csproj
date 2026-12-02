@@ -72,4 +72,6 @@
 <ItemGroup><ProjectReference Include="../OasisShogi.Connectors.Csa.Gui/OasisShogi.Connectors.Csa.Gui.csproj" /></ItemGroup>
 <ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj" /></ItemGroup>
+<ItemGroup><EmbeddedResource Include="UniversalForms/*.json" /></ItemGroup>
+<ItemGroup><ProjectReference Include="../GameOasis.Shared/GameOasis.Shared.csproj" /></ItemGroup>
 </Project>

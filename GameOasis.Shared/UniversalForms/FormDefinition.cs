@@ -33,6 +33,13 @@ public sealed record FormDefinition(int SchemaVersion, string Id, IReadOnlyList<
             if (field.Type != "action" && field.DefaultValue.Length > 0 && ValidateValue(field, field.DefaultValue) is { } error) throw new FormatException(field.Id + ": " + error);
         }
     }
+    public FormField Field(string id) => Fields.FirstOrDefault(f=>f.Id==id) ?? throw new ArgumentException("Unknown form field: "+id);
+    public string? ValidateDraft(IReadOnlyDictionary<string,string> values)
+    {
+        foreach(var field in Fields.Where(f=>f.Type!="action"))
+            if(ValidateValue(field,values.GetValueOrDefault(field.Id,field.DefaultValue)) is { } error) return field.Label+": "+error;
+        return null;
+    }
     public static string? ValidateValue(FormField field, string value)
     {
         if (field.Required && string.IsNullOrWhiteSpace(value)) return "必須項目です。";

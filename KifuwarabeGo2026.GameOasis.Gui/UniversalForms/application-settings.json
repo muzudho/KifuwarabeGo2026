@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "application-settings",
+  "fields": [
+    {
+      "id": "LogRoot",
+      "label": "ROOT FOLDER",
+      "type": "file"
+    },
+    {
+      "id": "SgfFolder",
+      "label": "SGF",
+      "type": "file"
+    },
+    {
+      "id": "ScreenshotFolder",
+      "label": "SCREENSHOT",
+      "type": "file"
+    },
+    {
+      "id": "ApplicationFile",
+      "label": "APPLICATION",
+      "type": "file"
+    },
+    {
+      "id": "EngineFile",
+      "label": "ENGINE",
+      "type": "file"
+    }
+  ]
+}

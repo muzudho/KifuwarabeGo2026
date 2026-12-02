@@ -63,7 +63,7 @@ public sealed class EditEntryProfile
     #region ［Table　＞　ENTRY NAME］
 
     /// <summary>［ENTRY NAME］のラベル</summary>
-    TableRowLabel PlayerNameLabel { get; init; } = new("ENTRY NAME", new Rectangle(FieldLabelX, FieldRowTop + 7, 180, 32), new Color(180, 195, 195));
+    TableRowLabel PlayerNameLabel { get; init; } = new(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("DisplayName").Label, new Rectangle(FieldLabelX, FieldRowTop + 7, 180, 32), new Color(180, 195, 195));
 
     /// <summary>［PLAYER NAME］の単一行テキスト入力用アンダーラインです。</summary>
     
@@ -77,7 +77,7 @@ public sealed class EditEntryProfile
 
     #region ［Table　＞　ENTRY TYPE］
 
-    TableRowLabel EntryTypeLabel { get; init; } = new("ENTRY TYPE", new Rectangle(FieldLabelX, EntryTypeHumanButtonBounds.Y + 7, 180, 32), new Color(180, 195, 195));
+    TableRowLabel EntryTypeLabel { get; init; } = new(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("EntryType").Label, new Rectangle(FieldLabelX, EntryTypeHumanButtonBounds.Y + 7, 180, 32), new Color(180, 195, 195));
     public Button HumanTypeButton { get; } = new(EntryTypeHumanButtonBounds, "HUMAN", 0.34f);
     public Button EngineTypeButton { get; } = new(EntryTypeEngineButtonBounds, "ENGINE", 0.34f);
     public Button EngineOptionsButton { get; } = new(new Rectangle(1149, 365, 211, 46), "ENGINE OPTIONS", 0.29f);
@@ -87,8 +87,8 @@ public sealed class EditEntryProfile
     #region ［Table　＞　HANDLE］
 
     /// <summary>［HANDLE］のラベル</summary>
-    TableRowLabel HandleLabel { get; init; } = new("HANDLE", new Rectangle(ClientIdentityLabelX, ClientIdentityHandleTextBounds.Y + 7, 180, 32), new Color(180, 195, 195));
-    TableRowLabel PasswordLabel { get; init; } = new("PASSWORD", new Rectangle(ClientIdentityLabelX, ClientIdentityPasswordTextBounds.Y + 7, 180, 32), new Color(180, 195, 195));
+    TableRowLabel HandleLabel { get; init; } = new(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("ClientIdentityHandle").Label, new Rectangle(ClientIdentityLabelX, ClientIdentityHandleTextBounds.Y + 7, 180, 32), new Color(180, 195, 195));
+    TableRowLabel PasswordLabel { get; init; } = new(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("ClientIdentityPassword").Label, new Rectangle(ClientIdentityLabelX, ClientIdentityPasswordTextBounds.Y + 7, 180, 32), new Color(180, 195, 195));
 
     /// <summary>［HANDLE］の付箋</summary>
     StickyNote HandleStickyNote { get; init; } = new(StickyNoteKind.EntryProfileFieldHint, new Vector2(HandleHeadingBounds.Right, HandleHeadingBounds.Bottom), new Color(185, 196, 255), new Color(116, 145, 178), "HANDLE とは？", ["対局者の名前です。", "接続先の機械に入力できるフォーマットに", "合わせたものを言います。", "使える文字や、文字数の上限は", "確認しておいてください。"], 26);
@@ -100,7 +100,7 @@ public sealed class EditEntryProfile
     #region ［Table　＞　ENGINE］
 
     /// <summary>［ENGINE］のラベル</summary>
-    TableRowLabel EngineLabel { get; init; } = new("ENGINE", new Rectangle(FieldLabelX, EngineTextBounds.Y + 7, 180, 32), new Color(180, 195, 195));
+    TableRowLabel EngineLabel { get; init; } = new(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("Engine").Label, new Rectangle(FieldLabelX, EngineTextBounds.Y + 7, 180, 32), new Color(180, 195, 195));
 
     /// <summary>［ENGINE］の付箋</summary>
     StickyNote EngineStickyNote { get; init; } = new(StickyNoteKind.EntryProfileFieldHint, new Vector2(FieldValueX + FieldValueWidth - 24, EngineTextBounds.Y + 46), new Color(185, 196, 255), new Color(116, 145, 178), "ENGINE とは？", ["コンピューター対局に使用する GTP エンジンです。"], 26);
@@ -263,7 +263,7 @@ public sealed class EditEntryProfile
         if (active) draw.DrawTextSelection(text, session.PlayerEditSelectionStart, session.PlayerEditSelectionLength, textBounds, 0.42f);
 
         // テキスト
-        draw.DrawFittedText(string.IsNullOrEmpty(text) ? "-" : text, textBounds, Color.White, 0.42f);
+        global::GameOasis.Shared.Gui.UniversalForms.FormFields.Text(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("DisplayName"),text,textBounds,draw.DrawFittedText,.42f);
         if (active && session.PlayerEditComposition.IsActive && !string.IsNullOrEmpty(session.PlayerEditComposition.Text))
         {
             var caret = Math.Clamp(session.PlayerEditCaretIndex, 0, text.Length);
@@ -292,11 +292,10 @@ public sealed class EditEntryProfile
     private void DrawEntryTypeField(GoAppSession session, Point mousePoint, EditEntryProfileDrawingCallbacks draw)
     {
         EntryTypeLabel.Draw(draw.DrawText);
-        HumanTypeButton.IsSelected = session.PlayerEditDraft.Kind == EntryProfileKind.Human;
-        EngineTypeButton.IsSelected = session.PlayerEditDraft.Kind == EntryProfileKind.Computer;
-        EngineTypeButton.IsEnabled = session.GtpEngineProfiles.Count > 0;
-        HumanTypeButton.Draw(mousePoint, draw.KfwStationeryDrawingTools);
-        EngineTypeButton.Draw(mousePoint, draw.KfwStationeryDrawingTools);
+        global::GameOasis.Shared.Gui.UniversalForms.FormChoiceButtons.Draw(draw.KfwStationeryDrawingTools,
+            global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("EntryType"),
+            [HumanTypeButton,EngineTypeButton],session.PlayerEditDraft.Kind==EntryProfileKind.Human ? "HUMAN" : "ENGINE",
+            value=>value!="ENGINE" || session.GtpEngineProfiles.Count>0,mousePoint);
     }
 
     private void DrawClientIdentitySection(GoAppSession session, Point mousePoint, EditEntryProfileDrawingCallbacks draw)
@@ -353,7 +352,7 @@ public sealed class EditEntryProfile
         PlayerNameTextUnderline.UpdatePointer(mousePoint);
         PlayerNameTextUnderline.Draw(draw.KfwStationeryDrawingTools);
         if (active) draw.DrawTextSelection(text, session.PlayerEditSelectionStart, session.PlayerEditSelectionLength, bounds, 0.36f);
-        draw.DrawFittedText(mask ? new string('●', text.Length) : string.IsNullOrEmpty(text) ? "-" : text, bounds, Color.White, 0.36f);
+        global::GameOasis.Shared.Gui.UniversalForms.FormFields.Text(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field(field.ToString()),text,bounds,draw.DrawFittedText,.36f,revealSecret: !mask);
         if (field == EntryProfileEditField.ClientIdentityComment)
         {
             draw.FillRectangle(bounds, selected ? new Color(35, 48, 57, 235) : new Color(27, 34, 40, 220));
@@ -368,9 +367,7 @@ public sealed class EditEntryProfile
         {
             var caret = Math.Clamp(session.PlayerEditCaretIndex, 0, text.Length);
             var prefixWidth = draw.KfwStationeryDrawingTools.MeasureText(text[..caret]).X * 0.36f;
-            var compositionText = mask
-                ? new string('●', session.PlayerEditComposition.Text.Length)
-                : session.PlayerEditComposition.Text;
+            var compositionText = global::GameOasis.Shared.Gui.UniversalForms.FormFields.Display(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field(field.ToString()),session.PlayerEditComposition.Text,!mask,empty: "");
             var compositionBounds = new Rectangle(
                 bounds.X + (int)prefixWidth,
                 bounds.Y,
@@ -416,7 +413,7 @@ public sealed class EditEntryProfile
         PlayerNameTextUnderline.Draw(draw.KfwStationeryDrawingTools);
         var text = session.GetPlayerEditFieldText(field);
         if (active) draw.DrawTextSelection(text, session.PlayerEditSelectionStart, session.PlayerEditSelectionLength, bounds, 0.42f);
-        draw.DrawFittedText(mask ? new string('●', text.Length) : text, bounds, Color.White, 0.42f);
+        global::GameOasis.Shared.Gui.UniversalForms.FormFields.Text(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field(field.ToString()),text,bounds,draw.DrawFittedText,.42f,revealSecret: !mask,empty: "");
         if (active) draw.DrawTextCaret(text, session.PlayerEditCaretIndex, bounds, 0.42f);
     }
 
@@ -474,7 +471,7 @@ public sealed class EditEntryProfile
     {
         var hovered = textBounds.Contains(mousePoint);
         label.Draw(draw.DrawText);
-        draw.DrawFittedText(value, textBounds, Color.White, 0.42f);
+        global::GameOasis.Shared.Gui.UniversalForms.FormFields.Text(global::KifuwarabeGo2026.GameOasis.Gui.UniversalForms.EntryRegistrationForm.Definition.Field("Engine"),value,textBounds,draw.DrawFittedText,.42f);
         PopupFieldUnderline.Bounds = textBounds;
         PopupFieldUnderline.UpdatePointer(mousePoint);
         PopupFieldUnderline.Draw(draw.KfwStationeryDrawingTools);

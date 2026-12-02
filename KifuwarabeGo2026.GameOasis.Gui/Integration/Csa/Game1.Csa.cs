@@ -48,8 +48,10 @@ public partial class Game1
         RefreshCsaRegistrations();
         if (state.IsEditing)
         {
-            for (var field = 0; field < state.Draft.Length; field++)
-                if (CsaConnectorScreens.Field(field).Contains(point)) { BeginCsaField(field); return; }
+            var field = global::GameOasis.Shared.Gui.UniversalForms.UniversalFormEditor.Hit(
+                OasisShogi.Connectors.Csa.Application.UniversalForms.CsaDestinationForm.Definition,
+                i=>new(default,CsaConnectorScreens.Field(i)),point);
+            if (field is { } selected) { BeginCsaField(selected); return; }
         }
         EndCsaField();
         try

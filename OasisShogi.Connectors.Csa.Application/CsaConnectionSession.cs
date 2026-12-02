@@ -10,7 +10,8 @@ public sealed class CsaConnectionSession
     public bool IsEditing { get; private set; }
     public int SelectedIndex { get; private set; }
     public int Page => SelectedIndex / 5;
-    public string[] Draft { get; private set; } = [];
+    public global::GameOasis.Shared.UniversalForms.FormDraft? EditingForm { get; private set; }
+    public string[] Draft => EditingForm?.Values ?? [];
     public int? ActiveField { get; set; }
     public string Message { get; set; } = "";
     public CsaConnectionProfile? Selected => Catalog.Profiles.ElementAtOrDefault(SelectedIndex);
@@ -67,13 +68,14 @@ public sealed class CsaConnectionSession
         if (profile is null) return;
         _editId = add || duplicate ? null : profile.Id;
         _editTemplate = profile;
-        Draft = [profile.DisplayName + (duplicate ? " Copy" : ""), profile.Host, profile.Port.ToString(), profile.Username, profile.Password,
-            profile.Note, profile.ConnectTimeoutSeconds.ToString(), profile.ResponseTimeoutSeconds.ToString()];
+        EditingForm = new(UniversalForms.CsaDestinationForm.Definition, [profile.DisplayName + (duplicate ? " Copy" : ""), profile.Host, profile.Port.ToString(), profile.Username, profile.Password,
+            profile.Note, profile.ConnectTimeoutSeconds.ToString(), profile.ResponseTimeoutSeconds.ToString()]);
         IsEditing = true; ActiveField = null; Message = "";
     }
     public void SaveEdit()
     {
         if (!IsEditing || Draft.Length != 8) return;
+        if (EditingForm!.Validate() is { } error) throw new InvalidDataException(error);
         if (!int.TryParse(Draft[2], out var port) || !int.TryParse(Draft[6], out var connect) || !int.TryParse(Draft[7], out var response))
             throw new InvalidDataException("ポートとタイムアウトは整数で入力してください。");
         var previous = _editId is null ? null : Catalog.Profiles.FirstOrDefault(profile => profile.Id == _editId);
