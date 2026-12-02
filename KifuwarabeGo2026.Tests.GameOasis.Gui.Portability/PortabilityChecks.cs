@@ -67,6 +67,7 @@ internal static class PortabilityChecks
         ConnectorUpdateChecks.Run().GetAwaiter().GetResult();
         UniversalFormsChecks.Run();
         CommonFormsChecks.Run();
+        GameServerSelectorChecks.Run();
         var coreAssembly = typeof(Game1).Assembly;
         var gtpExtensionsAssembly = typeof(GtpExtensionsAssembly).Assembly;
         var gtpFormalAdapterAssembly = typeof(IGtpCommandSession).Assembly;

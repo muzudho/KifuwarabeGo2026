@@ -23,11 +23,12 @@ public partial class Game1
     private string? _csaRunConfiguration;
     private static string CsaSessionDirectory => Path.Combine(Path.GetDirectoryName(CsaConnectionCatalog.DefaultPath)!, "Sessions", KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.InstanceId);
 
-    private void OpenCsaConnector()
+    private void OpenCsaConnector(bool selectServer=true)
     {
         try
         {
-            _csaUi ??= new CsaConnectionSession(); RefreshCsaRegistrations(); _isCsaConnectorOpen = true;
+            _csaUi ??= new CsaConnectionSession(); RefreshCsaRegistrations();
+            if(selectServer)OpenCsaGameServerSelector();else _isCsaConnectorOpen = true;
             GuiOperationLog.User("Opened CSA connector", _csaUi.IsConnection ? "connection" : "destinations");
         }
         catch (Exception error) when (CsaUiError(error)) { ShowMessage(error.Message, "CSA 接続先"); }
@@ -67,7 +68,7 @@ public partial class Game1
                     else state.Message = "対局データを待っています。接続・対局の開始後に表示できます。";
                     break;
                 case CsaCommand.Back:
-                    if (state.IsConnection || state.IsEditing) state.Back(); else _isCsaConnectorOpen = false;
+                    if (state.IsConnection) {state.Back();OpenCsaGameServerSelector();} else if(state.IsEditing)state.Back();else _isCsaConnectorOpen = false;
                     break;
                 case CsaCommand.Add: state.BeginEdit(true); break;
                 case CsaCommand.Edit: state.BeginEdit(false); break;
@@ -150,7 +151,7 @@ public partial class Game1
             if (_csaWatching) _csaWatching = false;
             else if (state.ActiveField is not null) EndCsaField();
             else if (_csaDeletePending) _csaDeletePending = false;
-            else if (state.IsEditing || state.IsConnection) state.Back(); else _isCsaConnectorOpen = false;
+            else if(state.IsConnection){state.Back();OpenCsaGameServerSelector();} else if(state.IsEditing)state.Back();else _isCsaConnectorOpen = false;
         }
         else if (state.IsEditing && keyboard.IsKeyDown(Keys.Tab) && _previousCsaKeyboard.IsKeyUp(Keys.Tab))
         { var field = state.ActiveField ?? -1; BeginCsaField((field + (IsShiftDown(keyboard) ? 7 : 1) + 8) % 8); }

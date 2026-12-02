@@ -55,3 +55,8 @@ FormDraft は編集中の不完全な文字列を保持します。空欄や途�
 接続先 ID、既存の保存 JSON 形式、保存場所、ログイン情報、プロトコル起動処理は維持します。ホスト名の空白・制御文字、CSA の認証文字種、Wi-Fi SSID のバイト数などのプロトコル固有検証は所有モジュールに残します。UniversalForms はサーバー接続やエンジン起動を行いません。
 
 UniversalFormsChecks に加え、CommonFormsChecks で両ゲームの定義、同じ生成エディターの入力判定、数値検証、型付き値、伏字と表示切替、CSA の保存互換性と検証失敗時の保存保持を確認します。
+
+
+## プラットフォームの画面としての提供
+
+接続先選択は部品の共有から進み、GameOasis.Shared.Gui/GameServerSelector の同じ画面と操作処理へ一本化しました。プロパティ部分で UniversalForms を使います。新しいゲームが設定する定義・保存先・接続結果の受取先は [GameServerSelector.md](GameServerSelector.md) を参照してください。

@@ -487,6 +487,14 @@ public partial class Game1 : Game
             Exit();
         }
 
+        EnsureGameServerSelector();
+        if(_gameServerSelector is { } serverSelector)
+        {
+            serverSelector.Session.IsReadOnly=_gameServerReadOnly?.Invoke() ?? false;
+            serverSelector.UpdateKeyboard(keyboard,gameTime,_clipboardService,acceptsInput);
+            if(acceptsInput)UpdateScreenshotKeyboardInput(keyboard);
+            UpdateMouseInput();_previousKeyboard=keyboard;base.Update(gameTime);return;
+        }
         UpdateCsaConnectorKeyboard(keyboard, gameTime, acceptsInput);
         if (acceptsInput && _isConnectionsOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape)) ReturnToLobbyWithConnections();
         if (acceptsInput && _isConnectorRegistrationOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape))
@@ -951,7 +959,9 @@ public partial class Game1 : Game
             ? new Point(-1, -1)
             : Mouse.GetState().Position;
         var gameOasisBridge = _gameOasisComposition?.PlayingBridge;
-        if (_presentationServices is not null && gameOasisBridge?.Board is { } gameOasisBoard)
+        if(_gameServerSelector is { } serverSelector && _presentationServices is not null)
+            serverSelector.Draw(_presentationServices.Stationery,backgroundMousePosition,_presentationServices.Stationery.DrawBackground);
+        else if (_presentationServices is not null && gameOasisBridge?.Board is { } gameOasisBoard)
         {
             var canSubmit = gameOasisBridge.State == GameOasisPlayingState.Ready && !gameOasisBridge.IsBusy;
             _presentationServices.Presentation.DrawGameOasis(
@@ -1008,10 +1018,6 @@ public partial class Game1 : Game
                 else if (_session.CgosConnectionFlowKind == CgosConnectionFlowKind.ConnectionStart)
                 {
                 _presentationServices.Presentation.DrawCgosLogin(_session, backgroundMousePosition);
-                }
-                else
-                {
-                _presentationServices.Presentation.DrawCgosConnectionSelection(_session, backgroundMousePosition);
                 }
             }
         }
@@ -1226,6 +1232,12 @@ public partial class Game1 : Game
             }
             _previousMouse = mouse;
             return;
+        }
+        if(_gameServerSelector is { } selector)
+        {
+            if(_previousMouse.LeftButton==ButtonState.Released && mouse.LeftButton==ButtonState.Pressed)
+                selector.Click(point,_presentationServices!.Stationery);
+            _previousMouse=mouse;return;
         }
         if (_isCommentEditorOpen)
         {
@@ -1772,7 +1784,7 @@ public partial class Game1 : Game
                         if (CgosLoginPage.Default.LobbyButton.IsHit(point)) ReturnToLobbyWithConnections();
                         else if (CgosLoginPage.Default.BackButton.IsHit(point))
                         {
-                            _session.ReturnToCgosConnectionProfiles();
+                            _session.ReturnToCgosConnectionProfiles();OpenCgosGameServerSelector();
                         }
                         else if (CgosLoginRenderer.GetCgosPlayer2InputCheckHit(point, !_session.IsCgosWhiteConnectionRunning))
                         {
@@ -1874,48 +1886,7 @@ public partial class Game1 : Game
                     return;
                 }
 
-                if (CgosSelectConnectionPage.Default.CancelButton.IsHit(point))
-                {
-                    ReturnToLobbyWithConnections();
-                }
-                else if (_session.CgosConnectionProfiles.Count > 0 && CgosSelectConnectionPage.Default.SelectButton.IsHit(point))
-                {
-                    _session.OpenCgosConnectionStartScreen();
-                }
-                else if (CgosSelectConnectionPage.Default.AddButton.IsHit(point))
-                {
-                    _session.OpenCgosConnectionAddPanel();
-                }
-                else if (_session.CgosConnectionProfiles.Count > 0 && CgosSelectConnectionPage.Default.EditButton.IsHit(point))
-                {
-                    _session.OpenCgosConnectionEditPanel();
-                }
-                else if (_session.CgosConnectionProfiles.Count > 0 && CgosSelectConnectionPage.Default.DuplicateButton.IsHit(point))
-                {
-                    _session.OpenCgosConnectionDuplicatePanel();
-                }
-                else if (_session.CanDeleteSelectedCgosConnectionProfile && CgosSelectConnectionPage.Default.DeleteButton.IsHit(point))
-                {
-                    _session.RemoveSelectedCgosConnectionProfile();
-                    _lobbyGuiController.SaveCgosConnections(_session.CgosConnectionProfiles);
-                }
-                else if (_session.CgosConnectionProfiles.Count > 1 &&
-                         CgosSelectConnectionPage.Default.OrderButton.IsHit(point))
-                {
-                    _session.OpenCgosConnectionOrderEditor();
-                }
-                else if (CgosSelectConnectionPage.Default.PreviousButton.IsHit(point))
-                {
-                    _session.MoveCgosConnectionSelectionPage(-1);
-                }
-                else if (CgosSelectConnectionPage.Default.NextButton.IsHit(point))
-                {
-                    _session.MoveCgosConnectionSelectionPage(1);
-                }
-                else if (CgosLoginRenderer.GetCgosConnectionProfileHit(point, _session) is { } connectionProfileIndex)
-                {
-                    _session.SelectCgosConnectionProfile(connectionProfileIndex);
-                }
+                OpenCgosGameServerSelector();
 
                 _previousMouse = mouse;
                 return;
@@ -3140,7 +3111,7 @@ public partial class Game1 : Game
                     break;
                 case LobbyHomeAction.OpenOnlineMatch:
                     GuiOperationLog.User("Pressed CGOS button", "Navigate from title to CGOS connection selection");
-                    _session.SelectUseKind(GoAppUseKind.CgosClient);
+                    OpenCgosGameServerSelector();
                     break;
                 case LobbyHomeAction.ManageEngineProfiles:
                     _session.OpenGtpEngineManagementDialog();
@@ -4901,6 +4872,7 @@ public partial class Game1 : Game
 
     private void OnTextInput(object? sender, TextInputEventArgs e)
     {
+        if(_gameServerSelector is { } selector){selector.InputCharacter(e.Character);return;}
         if (TryInputCsaCharacter(e.Character)) return;
         if (_isCommentEditorOpen)
         {
@@ -7386,7 +7358,7 @@ public partial class Game1 : Game
 
     private string GetCurrentScreenState()
     {
-        var screen = _isConnectionsOpen ? "Connections/List"
+        var screen = _gameServerSelector is { } selector ? selector.Session.IsEditing ? "GameServers/Properties" : "GameServers/Select" : _isConnectionsOpen ? "Connections/List"
             : _isCsaConnectorOpen
             ? _csaWatching ? "Connectors/CSA/Watch" : _csaUi?.IsEditing == true ? "Connectors/CSA/EditDestination" : _csaUi?.IsConnection == true ? "Connectors/CSA/Connection" : "Connectors/CSA/Destinations"
             : _isConnectorRegistrationOpen ? "Connectors/Registration"
@@ -7443,6 +7415,7 @@ public partial class Game1 : Game
 
     private string GetScreenBreadcrumb()
     {
+        if(_gameServerSelector is { } selector)return "LOBBY  >  GAME SERVERS  >  "+selector.Session.Catalog.Definition.Title+(selector.Session.IsEditing ? "  >  PROPERTIES" : "");
         if (_isConnectionsOpen) return "LOBBY  >  CONNECTIONS";
         if (_isCsaConnectorOpen)
             return _csaUi?.IsEditing == true ? "LOBBY  >  CSA  >  EDIT DESTINATION" : _csaUi?.IsConnection == true ? "LOBBY  >  CSA  >  CONNECT" : "LOBBY  >  CSA  >  DESTINATIONS";

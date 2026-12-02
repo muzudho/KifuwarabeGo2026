@@ -83,6 +83,7 @@ public partial class Game1
     }
     private void ReturnToLobbyWithConnections()
     {
+        _gameServerSelector=null;_gameServerReadOnly=null;
         EndCsaField(); _csaWatching = false; _isCsaConnectorOpen = false; _isConnectionsOpen = false;
         _connectionToStop = null; _cgosMatchNotificationMode = CgosMatchNotificationMode.None;
         _session.ReturnToLobbyKeepingConnections(); _lobbyInput.OpenHome();
@@ -98,7 +99,7 @@ public partial class Game1
         _isConnectionsOpen = false; _connectionToStop = null;
         if (id == Csa)
         {
-            OpenCsaConnector(); _csaUi?.EnterConnection(); _csaWatching = watch;
+            OpenCsaConnector(false); _csaUi?.EnterConnection(); _csaWatching = watch;
         }
         else
         {
