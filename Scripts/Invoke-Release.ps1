@@ -5,6 +5,7 @@ param(
     [string] $Version,
 
     [string] $ReleaseNotes,
+    [string] $BuildArtifactsPath,
 
     [switch] $Publish,
     [switch] $Draft,
@@ -28,6 +29,13 @@ function Invoke-CheckedCommand {
         [Parameter(ValueFromRemainingArguments)] [string[]] $Arguments
     )
 
+    if ($Command -eq 'dotnet' -and $BuildArtifactsPath -and $Arguments[0] -in @('build', 'run', 'publish')) {
+        $isolatedArguments = @('--artifacts-path', $BuildArtifactsPath)
+        $separator = [array]::IndexOf($Arguments, '--')
+        if ($separator -gt 0) {
+            $Arguments = @($Arguments[0..($separator - 1)]) + $isolatedArguments + @($Arguments[$separator..($Arguments.Length - 1)])
+        } else { $Arguments = $Arguments + $isolatedArguments }
+    }
     & $Command @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Command failed with exit code ${LASTEXITCODE}: $Command $($Arguments -join ' ')"
@@ -159,6 +167,12 @@ if ($releaseNotesText -notmatch "(?m)^# Kifuwarabe Go 2026 v$([regex]::Escape($V
 $launcherPublish = 'KifuwarabeGo2026.InstallerGui\bin\Release\net8.0\win-x64\publish'
 $guiPublish = 'KifuwarabeGo2026.GameOasis.Gui.Windows\bin\Release\net8.0-windows\win-x64\publish'
 $enginePublish = 'KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host\bin\Release\net8.0\win-x64\publish'
+if ($BuildArtifactsPath) {
+    $launcherPublish = "out/release-v$Version/Installer/publish"
+    $guiPublish = "out/release-v$Version/Gui/publish"
+    $enginePublish = "out/release-v$Version/Engine/publish"
+}
+
 
 if (-not $SkipBuild) {
     Invoke-CheckedCommand -Command dotnet -Arguments @('build', 'KifuwarabeGo2026.slnx', '-c', 'Release')
@@ -177,9 +191,9 @@ if (-not $SkipBuild) {
     Clear-PublishDirectory -LiteralPath $guiPublish
     Clear-PublishDirectory -LiteralPath $enginePublish
 
-    Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.InstallerGui\KifuwarabeGo2026.InstallerGui.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false')
+    Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.InstallerGui\KifuwarabeGo2026.InstallerGui.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $launcherPublish)
     Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.InstallerEngine.JsonLinesHost\KifuwarabeGo2026.InstallerEngine.JsonLinesHost.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $launcherPublish)
-    Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.GameOasis.Gui.Windows\KifuwarabeGo2026.GameOasis.Gui.Windows.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false')
+    Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.GameOasis.Gui.Windows\KifuwarabeGo2026.GameOasis.Gui.Windows.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $guiPublish)
     Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows\KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $guiPublish)
     Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.LobbyEngine.JsonLinesHost\KifuwarabeGo2026.LobbyEngine.JsonLinesHost.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', "$guiPublish\Tools\LobbyEngine")
     Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.Reference.PlayRoomGui.BoardEditor.JsonLinesHost\KifuwarabeGo2026.Reference.PlayRoomGui.BoardEditor.JsonLinesHost.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', "$guiPublish\Tools\PlayRoom\BoardEditor")
@@ -190,7 +204,7 @@ if (-not $SkipBuild) {
     Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.PlayRoomEngine.Conformance\KifuwarabeGo2026.PlayRoomEngine.Conformance.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', "$guiPublish\Tools\Conformance\ProtocolS")
     Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'Samples\External.PlayRoomEngine.Counter\External.PlayRoomEngine.Counter.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', "$guiPublish\Tools\Conformance\ProtocolS\Samples\Counter")
     Copy-Item -LiteralPath 'Conformance\ProtocolS\v1' -Destination "$guiPublish\Tools\Conformance\ProtocolS\Vectors" -Recurse
-    Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host\KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false')
+    Invoke-CheckedCommand -Command dotnet -Arguments @('publish', 'KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host\KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host.csproj', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-o', $enginePublish)
 
     # v3 launchers start KifuwarabeGo2026.Gui.exe. Keep that public entry point
     # as an alias of the v4 Windows host throughout the v4.x.x transition.

@@ -1,14 +1,16 @@
-[CmdletBinding()]
-param([switch] $IncludeAllInOne)
+﻿[CmdletBinding()]
+param([switch] $IncludeAllInOne, [string] $BuildArtifactsPath)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repository
-$version = '1.1.0'
+$version = '1.2.0'
 $output = Join-Path $repository ('out/cgos-connector-v' + $version + '-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $output | Out-Null
 function Publish-Project([string] $Project, [string] $Destination) {
-    & dotnet publish $Project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $Destination -v:q
+    $isolatedArguments = @()
+    if ($BuildArtifactsPath) { $isolatedArguments = @('--artifacts-path', $BuildArtifactsPath) }
+    & dotnet publish $Project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $Destination -v:q @isolatedArguments
     if ($LASTEXITCODE -ne 0) { throw "Publish failed: $Project" }
 }
 function Archive-Package([string] $Source, [string] $Name) {

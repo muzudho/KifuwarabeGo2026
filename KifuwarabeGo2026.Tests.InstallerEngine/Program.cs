@@ -187,6 +187,11 @@ try
         "..", "..", "..", "..",
         "KifuwarabeGo2026.InstallerEngine.JsonLinesHost", "bin", "Release", "net8.0",
         "KifuwarabeGo2026.InstallerEngine.JsonLinesHost.dll"));
+    // .NET --artifacts-path uses bin/<project>/<configuration>, rather than each project's bin/Release/net8.0.
+    var isolatedHostDll = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..",
+        "KifuwarabeGo2026.InstallerEngine.JsonLinesHost", new DirectoryInfo(AppContext.BaseDirectory).Name,
+        "KifuwarabeGo2026.InstallerEngine.JsonLinesHost.dll"));
+    if (File.Exists(isolatedHostDll)) hostDll = isolatedHostDll;
     Require(File.Exists(hostDll), "JSON Lines host build output");
     var hostStartInfo = new ProcessStartInfo("dotnet");
     hostStartInfo.ArgumentList.Add(hostDll);
