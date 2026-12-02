@@ -22,7 +22,7 @@ public static class GuiOperationLog
         {
             var directory = Path.Combine(ApplicationSettings.Current.LogRootDirectory, "Gui");
             Directory.CreateDirectory(directory);
-            _baseFilePath = Path.Combine(directory, $"gui-operation-{startedAt:yyyyMMdd-HHmmss-fff}");
+            _baseFilePath = Path.Combine(directory, $"gui-operation-{startedAt:yyyyMMdd-HHmmss-fff}-{KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.InstanceId}");
             _partNumber = 1;
             FilePath = _baseFilePath + ".log";
             File.WriteAllText(FilePath,

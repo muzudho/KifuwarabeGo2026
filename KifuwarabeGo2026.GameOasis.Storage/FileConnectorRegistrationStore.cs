@@ -11,15 +11,15 @@ using KifuwarabeGo2026.GameOasis.Application.Catalogs;
 public sealed class FileConnectorRegistrationStore : IConnectorRegistrationStore
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private readonly FileCatalogDocumentStore _documents = new();
     public string FilePath { get; }
     public FileConnectorRegistrationStore(string? filePath = null) => FilePath = filePath ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "KifuwarabeGo2026", "Connectors", "connector-list.json");
+        KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root, "Connectors", "connector-list.json");
 
     public IReadOnlyList<ConnectorRegistration>? Load()
     {
-        if (!File.Exists(FilePath)) return null;
-        var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(FilePath), Options);
+        if (!_documents.Exists(FilePath)) return null;
+        var document = JsonSerializer.Deserialize<Document>(_documents.ReadAllText(FilePath), Options);
         if (document is not { Version: 1, Registrations: not null } ||
             document.Registrations.Any(item => item is null || string.IsNullOrWhiteSpace(item.Id) ||
                 string.IsNullOrWhiteSpace(item.DisplayName) || string.IsNullOrWhiteSpace(item.Protocol)) ||
@@ -30,15 +30,7 @@ public sealed class FileConnectorRegistrationStore : IConnectorRegistrationStore
 
     public void Save(IReadOnlyList<ConnectorRegistration> registrations)
     {
-        var directory = Path.GetDirectoryName(Path.GetFullPath(FilePath))!;
-        Directory.CreateDirectory(directory);
-        var temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new Document(1, registrations.ToArray()), Options));
-            File.Move(temporary, FilePath, overwrite: true);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        _documents.WriteAllText(FilePath, JsonSerializer.Serialize(new Document(1, registrations.ToArray()), Options));
     }
 
     private sealed record Document(int Version, ConnectorRegistration[] Registrations);

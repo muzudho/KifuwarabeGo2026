@@ -5,7 +5,7 @@ using StationeryUI.MonoGame;
 using StationeryUI.MonoGame.Controls.Button;
 using OasisShogi.Connectors.Csa.Application;
 
-public enum CsaCommand { None, Back, Add, Edit, Duplicate, Delete, ConfirmDelete, CancelDelete, Import, Previous, Next, Connect, Save, Discard, PreviousEntry, NextEntry, Identity, Check, Play, Stop }
+public enum CsaCommand { None, Back, Add, Edit, Duplicate, Delete, ConfirmDelete, CancelDelete, Import, Previous, Next, Connect, Save, Discard, PreviousEntry, NextEntry, Identity, Check, Play, Stop, Lobby, Watch }
 
 /// <summary>CSA destination management and connection screens, independent of the Game Oasis host.</summary>
 public static class CsaConnectorScreens
@@ -16,6 +16,8 @@ public static class CsaConnectorScreens
     private static readonly Dictionary<CsaCommand, (Rectangle Bounds, string Label)> Buttons = new()
     {
         [CsaCommand.Back] = (new(1480, 128, 210, 58), "BACK"),
+        [CsaCommand.Lobby] = (new(1210, 128, 240, 58), "LOBBY"),
+        [CsaCommand.Watch] = (new(1340, 710, 340, 64), "WATCH GAME"),
         [CsaCommand.Add] = (new(180, 824, 155, 56), "ADD"),
         [CsaCommand.Edit] = (new(350, 824, 155, 56), "EDIT"),
         [CsaCommand.Duplicate] = (new(520, 824, 210, 56), "DUPLICATE"),
@@ -39,8 +41,8 @@ public static class CsaConnectorScreens
     {
         if (state.IsEditing) return [CsaCommand.Save, CsaCommand.Discard];
         if (deleting) return [CsaCommand.ConfirmDelete, CsaCommand.CancelDelete];
-        if (state.IsConnection) return running ? [CsaCommand.Back, CsaCommand.Stop] :
-            [CsaCommand.Back, CsaCommand.PreviousEntry, CsaCommand.NextEntry, CsaCommand.Identity, CsaCommand.Check, CsaCommand.Play];
+        if (state.IsConnection) return running ? [CsaCommand.Back, CsaCommand.Lobby, CsaCommand.Watch, CsaCommand.Stop] :
+            [CsaCommand.Back, CsaCommand.Lobby, CsaCommand.Watch, CsaCommand.PreviousEntry, CsaCommand.NextEntry, CsaCommand.Identity, CsaCommand.Check, CsaCommand.Play];
         return running ? [CsaCommand.Back, CsaCommand.Connect] :
             [CsaCommand.Back, CsaCommand.Add, CsaCommand.Edit, CsaCommand.Duplicate, CsaCommand.Delete, CsaCommand.Import, CsaCommand.Previous, CsaCommand.Next, CsaCommand.Connect];
     }

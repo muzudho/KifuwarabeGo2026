@@ -148,6 +148,9 @@ try
         Require(!engineBoundary.ChangeInstallationDirectory(Path.Combine(root, "busy-change")).IsSuccess, "concurrent settings mutation rejected");
     }
     Require(engineBoundary.StartGui().IsSuccess, "launch resumes after update lease is released");
+    var launchesBeforeMultiple = fakePlatform.StartedExecutables.Count;
+    Require(engineBoundary.StartGui().IsSuccess && engineBoundary.StartGui().IsSuccess, "Two lobby launch requests must both be accepted");
+    Require(fakePlatform.StartedExecutables.Count > launchesBeforeMultiple + 1, "Repeated launch requests create independent GUI processes");
     Require(Path.GetFileName(boundaryPaths.SettingsFile) == "launcher-settings.json", "legacy settings path preserved");
     Require(File.ReadAllText(boundaryPaths.SettingsFile).Contains("CloseLauncherAfterStartingGui"), "legacy JSON key preserved");
 

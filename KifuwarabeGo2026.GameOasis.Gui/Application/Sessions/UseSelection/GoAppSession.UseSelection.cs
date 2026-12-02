@@ -10,6 +10,8 @@ public sealed partial class GoAppSession
 
     public void SelectUseKind(GoAppUseKind useKind) => UseKind = useKind;
 
+    public void ReturnToLobbyKeepingConnections() => UseKind = null;
+
     public void ReturnToUseSelection()
     {
         UseKind = null;

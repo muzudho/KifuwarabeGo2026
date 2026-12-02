@@ -10,8 +10,9 @@ using KifuwarabeGo2026.Reference.MatchRunner.Go;
 internal static class Program
 {
     [System.STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Configure(args);
         var startedAt = DateTimeOffset.Now;
         GuiOperationLog.Initialize(startedAt);
         ApplicationErrorLog.Initialize(startedAt);

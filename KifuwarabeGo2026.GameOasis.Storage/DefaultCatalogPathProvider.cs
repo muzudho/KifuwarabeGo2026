@@ -12,14 +12,11 @@ public sealed class DefaultCatalogPathProvider : ICatalogPathProvider
     {
         _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
         GtpEngineListPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KifuwarabeGo2026", "GtpEngines", "gtp-engine-list.json");
+            KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root, "GtpEngines", "gtp-engine-list.json");
         EntryListPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KifuwarabeGo2026", "Players", "player-list.json");
+            KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root, "Players", "player-list.json");
         ClientIdentityListPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KifuwarabeGo2026", "Targets", "target-list.json");
+            KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root, "Targets", "target-list.json");
     }
 
     public string GtpEngineListPath { get; }
@@ -28,6 +25,7 @@ public sealed class DefaultCatalogPathProvider : ICatalogPathProvider
 
     public string? FindDevelopmentGtpEngineListPath()
     {
+        if (KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.IsIsolated) return null;
         var directory = new DirectoryInfo(_baseDirectory);
         while (directory is not null)
         {

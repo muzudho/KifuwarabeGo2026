@@ -4,6 +4,7 @@ public static class GtpEngineProfilePolicy
 {
     public static GtpEngineProfile Normalize(GtpEngineProfile profile, string baseDirectory)
     {
+        baseDirectory = Path.GetFullPath(baseDirectory);
         var normalized = profile.Clone();
         normalized.Id = string.IsNullOrWhiteSpace(normalized.Id) ? Guid.NewGuid().ToString("N") : normalized.Id;
         normalized.DisplayName = string.IsNullOrWhiteSpace(normalized.DisplayName) ? "Unnamed Engine" : normalized.DisplayName.Trim();
@@ -14,9 +15,11 @@ public static class GtpEngineProfilePolicy
         normalized.InitialPositionDetectedEngineVersion ??= "";
         normalized.InitialPositionDetectedProfileId ??= "";
         normalized.ExecutablePath = ResolvePath(normalized.ExecutablePath, baseDirectory);
+        var executableDirectory = Path.GetDirectoryName(normalized.ExecutablePath);
         normalized.WorkingDirectoryModel = normalized.WorkingDirectoryModel.IsEmpty
-            ? WorkingDirectoryModel.FromString(Path.GetDirectoryName(normalized.ExecutablePath) ?? baseDirectory)
-            : WorkingDirectoryModel.FromString(ResolvePath(normalized.WorkingDirectoryModel.Value, baseDirectory));
+            ? WorkingDirectoryModel.FromString(string.IsNullOrEmpty(executableDirectory) ? baseDirectory : executableDirectory)
+            : WorkingDirectoryModel.FromString(Path.IsPathFullyQualified(normalized.WorkingDirectoryModel.Value)
+                ? normalized.WorkingDirectoryModel.Value : Path.GetFullPath(normalized.WorkingDirectoryModel.Value, baseDirectory));
         normalized.GuiOptions ??= [];
         // Protocol-specific defaults are resolved by the participation adapter, never during registration.
         return normalized;

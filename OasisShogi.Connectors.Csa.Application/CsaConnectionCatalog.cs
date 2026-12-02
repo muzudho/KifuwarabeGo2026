@@ -41,16 +41,17 @@ public sealed record CsaConnectionProfile
 public sealed class CsaConnectionCatalog
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private readonly KifuwarabeGo2026.GameOasis.Storage.FileCatalogDocumentStore _documents = new();
     public string FilePath { get; }
     public IReadOnlyList<CsaConnectionProfile> Profiles { get; private set; }
-    public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OasisShogi", "CsaConnector", "connections.local.json");
+    public static string DefaultPath => Path.Combine(KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.ModuleRoot("OasisShogi", "CsaConnector"), "connections.local.json");
 
     public CsaConnectionCatalog(string? path = null)
     {
         FilePath = Path.GetFullPath(path ?? DefaultPath);
         RequireLocal(FilePath);
-        if (!File.Exists(FilePath)) { Profiles = [new()]; Save(Profiles); return; }
-        Profiles = JsonSerializer.Deserialize<List<CsaConnectionProfile>>(File.ReadAllText(FilePath), Json)
+        if (!_documents.Exists(FilePath)) { Profiles = [new()]; Save(Profiles); return; }
+        Profiles = JsonSerializer.Deserialize<List<CsaConnectionProfile>>(_documents.ReadAllText(FilePath), Json)
             ?? throw new InvalidDataException("CSA 接続先一覧が空です。");
         Validate(Profiles);
     }
@@ -58,15 +59,8 @@ public sealed class CsaConnectionCatalog
     public void Save(IEnumerable<CsaConnectionProfile> profiles)
     {
         var next = profiles.ToArray(); Validate(next);
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        var temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(next, Json));
-            File.Move(temporary, FilePath, overwrite: true);
-            Profiles = next;
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        _documents.WriteAllText(FilePath, JsonSerializer.Serialize(next, Json));
+        Profiles = next;
     }
 
     public CsaConnectionProfile Import(string path)

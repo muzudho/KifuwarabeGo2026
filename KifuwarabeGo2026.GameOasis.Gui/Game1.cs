@@ -93,10 +93,12 @@ public partial class Game1 : Game
 
     private void RefreshConnectorRegistration()
     {
-        _lobbyInput.SetCatalog(LobbyHomePresenter.Catalog.Where(item =>
-            item.Target != LobbyHomeTarget.OnlineMatch || IsCgosConnectorRegistered).Concat(
-                _lobbyGuiController.Connectors?.Csa is null ? Array.Empty<LobbyHomeItem>() :
-                new[] { new LobbyHomeItem(LobbyHomeTarget.CsaConnector, "CSA コネクター", "将棋エンジンをCSAサーバーへ接続", LobbyHomeAccent.Formal) }).ToArray());
+        _lobbyInput.SetCatalog(new[] {
+            new LobbyHomeItem(LobbyHomeTarget.Connections, "接続状況", "接続を保ったまま切り替え・対局を見る・切断", LobbyHomeAccent.Platform),
+            new LobbyHomeItem(LobbyHomeTarget.AnotherLobby, "別のロビーを開く", "登録情報をコピーした別設定で開発・操作", LobbyHomeAccent.Platform),
+        }.Concat(LobbyHomePresenter.Catalog.Where(item => item.Target != LobbyHomeTarget.OnlineMatch || IsCgosConnectorRegistered)).Concat(
+            _lobbyGuiController.Connectors?.Csa is null ? Array.Empty<LobbyHomeItem>() :
+            new[] { new LobbyHomeItem(LobbyHomeTarget.CsaConnector, "CSA コネクター", "将棋エンジンをCSAサーバーへ接続", LobbyHomeAccent.Formal) }).ToArray());
     }
 
     private void HandleConnectorRegistrationClick(Point point)
@@ -333,6 +335,7 @@ public partial class Game1 : Game
         _cgosBlackConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "BlackPlayer", GetRegisteredCgosExecutable);
         _cgosWhiteConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "PracticePlayer", GetRegisteredCgosExecutable);
         _cgosAdminProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "Admin", GetRegisteredCgosExecutable);
+        InitializeRemoteConnections();
         _lobbyGuiController = LobbyGuiComposition.CreateDefault();
         RefreshConnectorRegistration();
         _lobbyViewState = _lobbyGuiController.LoadViewState();
@@ -379,7 +382,8 @@ public partial class Game1 : Game
 
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
-        Window.Title = CreateWindowTitle();
+        Window.Title = CreateWindowTitle() + " [PID " + Environment.ProcessId + "]" +
+            (KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.IsIsolated ? " [別設定]" : "");
         Window.AllowUserResizing = true;
         Window.TextInput += OnTextInput;
         Window.ClientSizeChanged += OnWindowClientSizeChanged;
@@ -450,6 +454,7 @@ public partial class Game1 : Game
         LogWindowPositionChange();
         _inputClockSeconds = gameTime.TotalGameTime.TotalSeconds;
         LogPresentedScreenFrame();
+        TickRemoteConnections();
         CompleteAppProviderSelectionLoading();
         CompleteGuiReleaseUpdate();
         CompleteGtpEngineSelectionLoading();
@@ -473,6 +478,7 @@ public partial class Game1 : Game
         }
 
         UpdateCsaConnectorKeyboard(keyboard, gameTime, acceptsInput);
+        if (acceptsInput && _isConnectionsOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape)) ReturnToLobbyWithConnections();
         if (acceptsInput && _isConnectorRegistrationOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape))
             _isConnectorRegistrationOpen = false;
         if (acceptsInput)
@@ -512,7 +518,7 @@ public partial class Game1 : Game
         if (_session.UseKind is null)
         {
             if (acceptsInput && _inputArmed && _lobbyInput.CurrentPage == LobbyPage.Home &&
-                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen && !_isConnectorRegistrationOpen && !_isCsaConnectorOpen &&
+                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen && !_isConnectorRegistrationOpen && !_isCsaConnectorOpen && !_isConnectionsOpen &&
                 _gameOasisComposition?.PlayingBridge.Board is null && _gameOasisComposition?.PlayingBridge.IsBusy != true)
             {
                 if (keyboard.IsKeyDown(Keys.PageUp) && _previousKeyboard.IsKeyUp(Keys.PageUp)) _lobbyInput.ChangePage(-1);
@@ -528,10 +534,6 @@ public partial class Game1 : Game
         {
             if (_session.UseKind == GoAppUseKind.CgosClient)
             {
-                UpdateCgosConnectionProcessStatus();
-                UpdateCgosAdminProcessStatus();
-                UpdateCgosGameObservation();
-                UpdateCgosMatchNotification();
 
                 if (_variationSession is not null || _session.CurrentMode.Kind == GoAppModeKind.Reviewing)
                     UpdateGlobalKeyboardInput(keyboard);
@@ -955,7 +957,8 @@ public partial class Game1 : Game
         {
             if (_presentationServices is not null)
             {
-                if (_isCsaConnectorOpen)
+                if (_isConnectionsOpen) DrawConnections(backgroundMousePosition);
+                else if (_isCsaConnectorOpen)
                     DrawCsaConnector(backgroundMousePosition);
                 else if (_isConnectorRegistrationOpen)
                     Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default.Draw(_presentationServices.Stationery,
@@ -1428,7 +1431,8 @@ public partial class Game1 : Game
             }
             if (_session.UseKind is null)
             {
-                if (_isCsaConnectorOpen)
+                if (_isConnectionsOpen) HandleConnectionsClick(point);
+                else if (_isCsaConnectorOpen)
                 {
                     HandleCsaConnectorClick(point);
                 }
@@ -1755,9 +1759,9 @@ public partial class Game1 : Game
                     {
                         EndCgosCredentialEdit();
                         CgosLoginPage.Default.UpdateGameInProgressButtons(_session.IsCgosGameInProgress, _session.IsCgosPracticeUnexpectedGameInProgress);
-                        if (CgosLoginPage.Default.BackButton.IsHit(point))
+                        if (CgosLoginPage.Default.LobbyButton.IsHit(point)) ReturnToLobbyWithConnections();
+                        else if (CgosLoginPage.Default.BackButton.IsHit(point))
                         {
-                            if (_session.IsAnyCgosProcessRunning) _ = DisconnectAllCgosProcessesAsync();
                             _session.ReturnToCgosConnectionProfiles();
                         }
                         else if (CgosLoginRenderer.GetCgosPlayer2InputCheckHit(point, !_session.IsCgosWhiteConnectionRunning))
@@ -1862,7 +1866,7 @@ public partial class Game1 : Game
 
                 if (CgosSelectConnectionPage.Default.CancelButton.IsHit(point))
                 {
-                    _session.ReturnToUseSelection();
+                    ReturnToLobbyWithConnections();
                 }
                 else if (_session.CgosConnectionProfiles.Count > 0 && CgosSelectConnectionPage.Default.SelectButton.IsHit(point))
                 {
@@ -3119,6 +3123,8 @@ public partial class Game1 : Game
                     GuiOperationLog.User("Pressed Local Match button", "Navigate from title to local-match setup");
                     _session.SelectUseKind(GoAppUseKind.LocalPlay);
                     break;
+                case LobbyHomeAction.OpenConnections: OpenConnections(); break;
+                case LobbyHomeAction.OpenAnotherLobby: StartAnotherLobby(); break;
                 case LobbyHomeAction.OpenCsaConnector:
                     OpenCsaConnector();
                     break;
@@ -3821,10 +3827,10 @@ public partial class Game1 : Game
             return;
         }
 
+        if (!_remoteConnections.CanStart(stone == GoStone.Black ? CgosPrimary : CgosPractice)) return;
         if (!CheckWifiBeforeCgosConnect()) return;
         try
         {
-            _lobbyGuiController.SaveGtpEngines(_session.GtpEngineProfiles);
             var status = process.Start(
                 _session.SelectedCgosConnectionProfile,
                 stone == GoStone.Black ? _session.GetCgosEngineProfileForStart(stone) : null,
@@ -3832,6 +3838,7 @@ public partial class Game1 : Game
                 _session.GetCgosCredential(stone, CgosPlayerCredentialField.LoginName),
                 _session.GetCgosCredential(stone, CgosPlayerCredentialField.Password),
                 humanMode: stone == GoStone.Black && _session.SelectedCgosBlackEntryProfile?.Kind == EntryProfileKind.Human);
+            RecordCgosStart(stone);
             SetCgosPlayerConnectionProcessStatus(stone, status, process.IsRunning, process);
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -3842,11 +3849,6 @@ public partial class Game1 : Game
 
     private void UpdateCgosConnectionProcessStatus()
     {
-        if (_session.CgosConnectionFlowKind != CgosConnectionFlowKind.ConnectionStart)
-        {
-            return;
-        }
-
         if (DateTime.UtcNow >= _nextWifiRefreshUtc) RefreshCgosWifiConnection();
 
         var blackStatus = _cgosBlackConnectionProcess.RefreshStatus();
@@ -3907,7 +3909,9 @@ public partial class Game1 : Game
         if (!CheckWifiBeforeCgosConnect()) return;
         try
         {
+            if (!_remoteConnections.CanStart(CgosAdmin)) return;
             var status = _cgosAdminProcess.StartAdmin(_session.SelectedCgosConnectionProfile);
+            RecordCgosStart(null);
             _session.SetCgosAdminProcessStatus(status, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -4013,16 +4017,17 @@ public partial class Game1 : Game
 
         if (_cgosGameObservation.IsStarted && _cgosGameObservation.GameId != previousGameId)
         {
-            _session.ResetLiveChartAutoUpdate();
             _session.SetCgosResultSgfSaved(false);
-            _session.FollowNextCgosGame();
-            BeginCgosMatchNotification();
+            if (_session.UseKind == GoAppUseKind.CgosClient)
+            {
+                _session.ResetLiveChartAutoUpdate(); _session.FollowNextCgosGame(); BeginCgosMatchNotification();
+            }
         }
 
         if (!wasFinished && _cgosGameObservation.IsFinished)
         {
             TryAutoSaveCgosGame();
-            if (_cgosMatchNotificationMode == CgosMatchNotificationMode.None)
+            if (_session.UseKind == GoAppUseKind.CgosClient && _cgosMatchNotificationMode == CgosMatchNotificationMode.None)
                 StartReviewingCgosResult();
         }
 
@@ -7396,8 +7401,9 @@ public partial class Game1 : Game
 
     private string GetCurrentScreenState()
     {
-        var screen = _isCsaConnectorOpen
-            ? _csaUi?.IsEditing == true ? "Connectors/CSA/EditDestination" : _csaUi?.IsConnection == true ? "Connectors/CSA/Connection" : "Connectors/CSA/Destinations"
+        var screen = _isConnectionsOpen ? "Connections/List"
+            : _isCsaConnectorOpen
+            ? _csaWatching ? "Connectors/CSA/Watch" : _csaUi?.IsEditing == true ? "Connectors/CSA/EditDestination" : _csaUi?.IsConnection == true ? "Connectors/CSA/Connection" : "Connectors/CSA/Destinations"
             : _isConnectorRegistrationOpen ? "Connectors/Registration"
             : _isApplicationSettingsOpen
             ? "Application settings"
@@ -7452,6 +7458,7 @@ public partial class Game1 : Game
 
     private string GetScreenBreadcrumb()
     {
+        if (_isConnectionsOpen) return "LOBBY  >  CONNECTIONS";
         if (_isCsaConnectorOpen)
             return _csaUi?.IsEditing == true ? "LOBBY  >  CSA  >  EDIT DESTINATION" : _csaUi?.IsConnection == true ? "LOBBY  >  CSA  >  CONNECT" : "LOBBY  >  CSA  >  DESTINATIONS";
 
@@ -7561,11 +7568,8 @@ public partial class Game1 : Game
             Window.ClientSizeChanged -= OnWindowClientSizeChanged;
             Deactivated -= OnGameDeactivated;
             _localMatchProcessLaunch?.Dispose();
-            _csaConnectorProcess.Dispose();
+            _remoteConnections.Dispose();
             CleanupCsaRunConfiguration();
-            _cgosBlackConnectionProcess.Dispose();
-            _cgosWhiteConnectionProcess.Dispose();
-            _cgosAdminProcess.Dispose();
             _gameOasisComposition?.Dispose();
             _playingScene.Dispose();
             _upcomingMatchChimeInstance?.Dispose();

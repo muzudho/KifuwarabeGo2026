@@ -15,12 +15,13 @@ public partial class Game1
 {
     private readonly CsaConnectorProcess _csaConnectorProcess = new();
     private bool _isCsaConnectorOpen;
+    private bool _csaWatching;
     private CsaConnectionSession? _csaUi;
     private readonly TextBoxController _csaText = new(4096);
     private KeyboardState _previousCsaKeyboard;
     private bool _csaDeletePending;
     private string? _csaRunConfiguration;
-    private static string CsaSessionDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OasisShogi", "CsaConnector", "Sessions");
+    private static string CsaSessionDirectory => Path.Combine(Path.GetDirectoryName(CsaConnectionCatalog.DefaultPath)!, "Sessions", KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.InstanceId);
 
     private void OpenCsaConnector()
     {
@@ -32,11 +33,18 @@ public partial class Game1
         catch (Exception error) when (CsaUiError(error)) { ShowMessage(error.Message, "CSA 接続先"); }
     }
 
-    private void RefreshCsaRegistrations() => _csaUi?.SetRegistrations(_session.EntryProfiles, _session.GtpEngineProfiles, _session.ClientIdentityProfiles);
+    private void RefreshCsaRegistrations()
+    { if (!_csaConnectorProcess.IsRunning) _csaUi?.SetRegistrations(_session.EntryProfiles, _session.GtpEngineProfiles, _session.ClientIdentityProfiles); }
 
     private void HandleCsaConnectorClick(Point point)
     {
         if (_csaUi is not { } state) return;
+        if (_csaWatching)
+        {
+            if (CsaLiveBoardScreen.Lobby.IsHit(point)) ReturnToLobbyWithConnections();
+            else if (CsaLiveBoardScreen.Back.IsHit(point)) _csaWatching = false;
+            return;
+        }
         RefreshCsaRegistrations();
         if (state.IsEditing)
         {
@@ -51,6 +59,11 @@ public partial class Game1
             var command = CsaConnectorScreens.Hit(point, state, _csaConnectorProcess.IsRunning, _csaDeletePending);
             switch (command)
             {
+                case CsaCommand.Lobby: ReturnToLobbyWithConnections(); break;
+                case CsaCommand.Watch:
+                    if (_csaConnectorProcess.State is not null) _csaWatching = true;
+                    else state.Message = "対局データを待っています。接続・対局の開始後に表示できます。";
+                    break;
                 case CsaCommand.Back:
                     if (state.IsConnection || state.IsEditing) state.Back(); else _isCsaConnectorOpen = false;
                     break;
@@ -84,7 +97,7 @@ public partial class Game1
 
     private void StartCsaOperation(bool play)
     {
-        if (_csaUi is not { } state || _csaConnectorProcess.IsRunning) return;
+        if (_csaUi is not { } state || !_remoteConnections.CanStart(Csa)) return;
         var registered = _lobbyGuiController.Connectors!.Csa ?? throw new InvalidOperationException("CSA コネクターが登録されていません。");
         var current = KifuwarabeGo2026.GameOasis.Storage.ConnectorManifestFile.LoadForExecutable(registered.ExecutablePath);
         if (current.Id != registered.Id || current.Transport != registered.Transport) throw new InvalidDataException("コネクターが変更されています。再登録してください。");
@@ -98,7 +111,11 @@ public partial class Game1
         }
         CleanupCsaRunConfiguration();
         _csaRunConfiguration = settings.SaveTemporary(CsaSessionDirectory);
-        try { state.Message = ""; _csaConnectorProcess.Start(current, _csaRunConfiguration, play ? "play" : "check"); }
+        try
+        {
+            state.Message = ""; _csaConnectorProcess.Start(current, _csaRunConfiguration, play ? "play" : "check");
+            _remoteConnections.Started(Csa, new("CSA", "将棋", $"{state.Selected!.DisplayName} ({settings.Host}:{settings.Port})", state.EntryLabel));
+        }
         catch { CleanupCsaRunConfiguration(); throw; }
     }
 
@@ -128,7 +145,8 @@ public partial class Game1
         if (!_isCsaConnectorOpen || _csaUi is not { } state || !acceptsInput) { _previousCsaKeyboard = keyboard; return; }
         if (keyboard.IsKeyDown(Keys.Escape) && _previousCsaKeyboard.IsKeyUp(Keys.Escape))
         {
-            if (state.ActiveField is not null) EndCsaField();
+            if (_csaWatching) _csaWatching = false;
+            else if (state.ActiveField is not null) EndCsaField();
             else if (_csaDeletePending) _csaDeletePending = false;
             else if (state.IsEditing || state.IsConnection) state.Back(); else _isCsaConnectorOpen = false;
         }
@@ -149,6 +167,7 @@ public partial class Game1
     }
     private void DrawCsaConnector(Point mouse)
     {
+        if (_csaWatching) { CsaLiveBoardScreen.Draw(_presentationServices!.Stationery, mouse, _csaConnectorProcess.State, _csaConnectorProcess.Status); return; }
         if (_csaUi is { } state) CsaConnectorScreens.Draw(_presentationServices!.Stationery, mouse, state,
             _csaConnectorProcess.IsRunning, _csaConnectorProcess.Status, _csaDeletePending, _csaText.CaretIndex);
     }

@@ -1,0 +1,44 @@
+namespace KifuwarabeGo2026.GameOasis.Storage;
+
+using System;
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Linq;
+using KifuwarabeGo2026.GameOasis.Application.Catalogs;
+
+public static class LobbyProfileCloner
+{
+    /// <summary>Copies explicit user catalogs only; never copies live sessions, logs, or executable files.</summary>
+    public static string Create(string sourceRoot, string profilesRoot, string csaCatalog)
+    {
+        var destination = Path.Combine(Path.GetFullPath(profilesRoot), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(destination);
+        foreach (var relative in new[] { "Players/player-list.json", "Targets/target-list.json", "Connectors/connector-list.json" })
+        {
+            var source = Path.Combine(sourceRoot, relative); if (!File.Exists(source)) continue;
+            var target = Path.Combine(destination, relative); Directory.CreateDirectory(Path.GetDirectoryName(target)!); File.Copy(source, target);
+        }
+        var engineFile = Path.Combine(sourceRoot, "GtpEngines", "gtp-engine-list.json");
+        if (File.Exists(engineFile))
+        {
+            var target = Path.Combine(destination, "GtpEngines", "gtp-engine-list.json"); Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var engines = GtpEngineCatalogDocumentCodec.Deserialize(File.ReadAllText(engineFile), Path.GetDirectoryName(engineFile)!);
+            File.WriteAllText(target, GtpEngineCatalogDocumentCodec.Serialize(engines.Profiles, Path.GetDirectoryName(target)!));
+        }
+        var settingsFile = Path.Combine(sourceRoot, "application-settings.json");
+        var settings = File.Exists(settingsFile) ? JsonNode.Parse(File.ReadAllText(settingsFile))!.AsObject() : new JsonObject();
+        foreach (var field in new[] { ("logRootDirectory", "Logs"), ("sgfSaveDirectory", "Records"), ("screenshotSaveDirectory", "Screenshots") })
+        {
+            var directory = Path.Combine(destination, field.Item2); Directory.CreateDirectory(directory);
+            foreach (var key in settings.Select(pair => pair.Key).Where(key => key.Equals(field.Item1, StringComparison.OrdinalIgnoreCase)).ToArray()) settings.Remove(key);
+            settings[field.Item1] = directory;
+        }
+        File.WriteAllText(Path.Combine(destination, "application-settings.json"), settings.ToJsonString());
+        if (File.Exists(csaCatalog))
+        {
+            var target = Path.Combine(destination, "CsaConnector", "connections.local.json"); Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(csaCatalog, target);
+        }
+        return destination;
+    }
+}

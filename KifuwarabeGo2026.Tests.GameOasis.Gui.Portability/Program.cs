@@ -8,6 +8,13 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["--lobby-profile-fixture", var profileDirectory])
+        {
+            KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Configure(["--data-directory", profileDirectory]);
+            Console.WriteLine(JsonSerializer.Serialize(new { pid = Environment.ProcessId, root = KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root }));
+            Console.Out.Flush(); _ = Console.ReadLine(); return 0;
+        }
+        if (args is ["--remote-sessions"]) { RemoteSessionChecks.Run().GetAwaiter().GetResult(); return 0; }
         if (args is ["--registration-probe-fixture", var marker]) { File.WriteAllText(marker, "unexpected engine launch"); return 0; }
         if (args is ["--connector-modules"]) { ConnectorModuleChecks.Run(); return 0; }
         if (args is ["--engine-registration"]) { EngineRegistrationChecks.Run(); return 0; }

@@ -84,6 +84,8 @@ public enum LobbyHomeTarget
     Settings,
     ReferenceGo,
     CsaConnector,
+    Connections,
+    AnotherLobby,
 }
 
 public enum LobbyHomeAccent

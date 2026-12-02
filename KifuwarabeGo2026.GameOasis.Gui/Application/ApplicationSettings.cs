@@ -26,7 +26,9 @@ public sealed class ApplicationSettings
             .ToList();
     }
 
-    public static string FilePath { get; } = SharedGuiSettings.FilePath;
+    public static string FilePath { get; } = KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.IsIsolated
+        ? Path.Combine(KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root, "application-settings.json") : SharedGuiSettings.FilePath;
+    private static readonly KifuwarabeGo2026.GameOasis.Storage.FileCatalogDocumentStore Documents = new();
 
     public static ApplicationSettings Current { get; private set; } = Load();
 
@@ -97,9 +99,9 @@ public sealed class ApplicationSettings
     {
         try
         {
-            if (File.Exists(FilePath))
+            if (Documents.Exists(FilePath))
             {
-                var settings = JsonSerializer.Deserialize<ApplicationSettings>(File.ReadAllText(FilePath), JsonOptions);
+                var settings = JsonSerializer.Deserialize<ApplicationSettings>(Documents.ReadAllText(FilePath), JsonOptions);
                 if (settings is not null && !string.IsNullOrWhiteSpace(settings.LogRootDirectory))
                 {
                     settings.LogRootDirectory = Path.GetFullPath(settings.LogRootDirectory);
@@ -146,7 +148,7 @@ public sealed class ApplicationSettings
     private static void Write(ApplicationSettings settings)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FilePath) ?? AppContext.BaseDirectory);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(settings, JsonOptions));
+        Documents.WriteAllText(FilePath, JsonSerializer.Serialize(settings, JsonOptions));
     }
 
     private static void TryWrite(ApplicationSettings settings)
@@ -171,6 +173,8 @@ public sealed class ApplicationSettings
 
     private static string GetDefaultLogRootDirectory()
     {
+        if (KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.IsIsolated)
+            return Path.Combine(KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Root, "Logs");
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)
         {

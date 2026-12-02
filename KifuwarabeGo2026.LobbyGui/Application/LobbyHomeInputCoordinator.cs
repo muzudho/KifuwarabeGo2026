@@ -44,6 +44,8 @@ public sealed class LobbyHomeInputCoordinator
         {
             case LobbyHomeTarget.LocalMatch:
                 return LobbyHomeAction.OpenLocalMatch;
+            case LobbyHomeTarget.Connections: return _catalog.Any(item => item.Target == target) ? LobbyHomeAction.OpenConnections : LobbyHomeAction.None;
+            case LobbyHomeTarget.AnotherLobby: return _catalog.Any(item => item.Target == target) ? LobbyHomeAction.OpenAnotherLobby : LobbyHomeAction.None;
             case LobbyHomeTarget.CsaConnector:
                 return _catalog.Any(item => item.Target == target) ? LobbyHomeAction.OpenCsaConnector : LobbyHomeAction.None;
             case LobbyHomeTarget.ReferenceGo:
@@ -77,4 +79,6 @@ public enum LobbyHomeAction
     OpenCaptureGame,
     OpenReferenceGo,
     OpenCsaConnector,
+    OpenConnections,
+    OpenAnotherLobby,
 }

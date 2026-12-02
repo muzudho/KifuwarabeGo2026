@@ -20,7 +20,7 @@ public static class ApplicationErrorLog
         {
             var directory = Path.Combine(ApplicationSettings.Current.LogRootDirectory, "Gui", "Errors");
             Directory.CreateDirectory(directory);
-            FilePath = Path.Combine(directory, $"application-error-{startedAt:yyyyMMdd-HHmmss}.log");
+            FilePath = Path.Combine(directory, $"application-error-{startedAt:yyyyMMdd-HHmmss}-{KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.InstanceId}.log");
             File.WriteAllText(
                 FilePath,
                 $"# Kifuwarabe Go 2026 application error log{Environment.NewLine}" +
