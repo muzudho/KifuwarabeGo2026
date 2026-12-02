@@ -1,4 +1,4 @@
-[CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+﻿[CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
@@ -99,6 +99,8 @@ if ($status.Count -gt 0 -and -not $AllowDirty) {
 }
 
 $versionProjects = @(
+    'GameOasis.Shared/GameOasis.Shared.csproj',
+    'GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj',
     'OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj',
     'OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj',
     'OasisShogi.Connectors.Csa.Application/OasisShogi.Connectors.Csa.Application.csproj',
@@ -220,6 +222,8 @@ Assert-FileExists -LiteralPath @(
     "$guiPublish\KifuwarabeGo2026.Gui.deps.json",
     "$guiPublish\KifuwarabeGo2026.Gui.runtimeconfig.json",
     "$guiPublish\KifuwarabeGo2026.GameOasis.Gui.dll",
+    "$guiPublish\GameOasis.Shared.dll",
+    "$guiPublish\GameOasis.Shared.Gui.dll",
     "$guiPublish\OasisGo.Connectors.Cgos.Application.dll",
     "$guiPublish\OasisGo.Connectors.Cgos.Gui.dll",
     "$guiPublish\OasisShogi.Connectors.Csa.Application.dll",

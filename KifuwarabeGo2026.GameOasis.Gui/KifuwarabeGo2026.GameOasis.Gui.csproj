@@ -71,4 +71,5 @@
 <ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj" /></ItemGroup>
 <ItemGroup><ProjectReference Include="../OasisShogi.Connectors.Csa.Gui/OasisShogi.Connectors.Csa.Gui.csproj" /></ItemGroup>
 <ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj" /></ItemGroup>
 </Project>

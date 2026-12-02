@@ -69,21 +69,18 @@ public sealed partial class GoAppSession
 
     public void ToggleGtpEngineCheckOption(GtpEngineGuiOptionSpec option)
     {
-        var current = bool.TryParse(GetGtpEngineGuiOptionDraft(option), out var value) && value;
-        SetGtpEngineGuiOptionDraft(option, (!current).ToString().ToLowerInvariant());
+        SetGtpEngineGuiOptionDraft(option, global::GameOasis.Shared.UniversalForms.FormEditing.ToggleBoolean(GetGtpEngineGuiOptionDraft(option)));
     }
 
     public void StepGtpEngineSpinOption(GtpEngineGuiOptionSpec option, int step)
     {
-        _ = int.TryParse(GetGtpEngineGuiOptionDraft(option), out var current);
-        SetGtpEngineGuiOptionDraft(option, Math.Clamp((long)current + step, option.Min ?? int.MinValue, option.Max ?? int.MaxValue).ToString());
+        SetGtpEngineGuiOptionDraft(option, global::GameOasis.Shared.UniversalForms.FormEditing.StepInteger(GetGtpEngineGuiOptionDraft(option), step, option.Min, option.Max));
     }
 
     public void SetGtpEngineGuiOptionDraft(GtpEngineGuiOptionSpec option, string value)
     {
         if (option.ExternallyManaged) return;
-        GtpEngineGuiOptionsDialogDraft[option.Id] = value.Length <= GtpEngineGuiOptions.MaximumTextLength
-            ? value : value[..GtpEngineGuiOptions.MaximumTextLength];
+        GtpEngineGuiOptionsDialogDraft[option.Id] = global::GameOasis.Shared.UniversalForms.FormEditing.LimitText(value, GtpEngineGuiOptions.MaximumTextLength);
     }
 
     public void ToggleGtpEngineButtonOption(GtpEngineGuiOptionSpec option)

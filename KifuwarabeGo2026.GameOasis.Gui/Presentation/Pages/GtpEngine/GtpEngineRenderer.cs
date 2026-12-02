@@ -498,34 +498,25 @@ public sealed class GtpEngineRenderer
         var row = GtpEngineGuiOptionRowBounds(slot);
         var value = session.GetGtpEngineGuiOptionDraft(option);
         var valueBounds = GtpEngineGuiOptionValueBounds(slot);
-        var hovered = valueBounds.Contains(mousePoint);
         DrawDynamicOptionText(option.Label, new Rectangle(row.X + 16, row.Y + 8, valueBounds.X - row.X - 28, row.Height - 16), new Color(180, 195, 195), 0.36f);
+        var field = option.ToFormField();
+        global::GameOasis.Shared.Gui.UniversalForms.FormRowRenderer.DrawValue(field, value, valueBounds,
+            option.Type == "button" && bool.TryParse(value, out var queued) && queued,
+            (bounds, label, active, scale) => DrawButton(bounds, label, active, mousePoint, scale: scale),
+            DrawDynamicOptionText, FillRect,
+            (definition, bounds) =>
+            {
+                _gtpEngineOptionLinkUnderline.Bounds = bounds;
+                _gtpEngineOptionLinkUnderline.SetActionBadge(ActionBadgeComponent.Create(global::GameOasis.Shared.Gui.UniversalForms.FormRowRenderer.ActionLabel(definition.Type), bounds, 0.30f));
+                _gtpEngineOptionLinkUnderline.UpdatePointer(mousePoint);
+                _gtpEngineOptionLinkUnderline.Draw(_drawingContext);
+            });
         if (option.ExternallyManaged)
         {
-            FillRect(valueBounds, new Color(37, 46, 54));
-            var shown = option.Type == "button" ? "—" : string.IsNullOrEmpty(value) ? "<empty>" : AbbreviateOptionValue(value, 28);
-            DrawDynamicOptionText(shown, new Rectangle(valueBounds.X + 8, valueBounds.Y, valueBounds.Width - 16, valueBounds.Height),
-                new Color(182, 196, 202), 0.34f);
             DrawDynamicOptionText("［外部管理］", GtpEngineGuiOptionWideButtonBounds(slot), new Color(185, 204, 215), 0.32f);
             return;
         }
-        if (option.Type == "button")
-        {
-            var queued = bool.TryParse(value, out var isQueued) && isQueued;
-            DrawButton(valueBounds, queued ? "QUEUED" : "EXECUTE", queued, mousePoint, scale: queued ? 0.27f : 0.25f);
-            return;
-        }
-
-        var rowValue = option.Type switch
-        {
-            "string" or "filename" => AbbreviateOptionValue(value, 28),
-            _ => value,
-        };
-        DrawDynamicOptionText(string.IsNullOrEmpty(rowValue) ? "<empty>" : rowValue, valueBounds, Color.White, 0.34f);
-        _gtpEngineOptionLinkUnderline.Bounds = valueBounds;
-        _gtpEngineOptionLinkUnderline.SetActionBadge(ActionBadgeComponent.Create(GetGtpEngineOptionActionLabel(option), valueBounds, 0.30f));
-        _gtpEngineOptionLinkUnderline.UpdatePointer(mousePoint);
-        _gtpEngineOptionLinkUnderline.Draw(_drawingContext);
+        if (option.Type == "button") return;
         if (option.Type == "spin" && option.Min is { } min && option.Max is { } max)
             DrawFittedText($"{min} .. {max}", new Rectangle(valueBounds.Right + 12, valueBounds.Y + 10, 126, 28), new Color(118, 139, 143), 0.24f);
         if (CanResetOption(session, option) && row.Contains(mousePoint))
@@ -534,16 +525,6 @@ public sealed class GtpEngineRenderer
 
     private static bool CanResetOption(GoAppSession session, GtpEngineGuiOptionSpec option) =>
         option.Type != "button" && (session.IsEntryEngineOptionsDialogOpen || option.Type != "string");
-
-    private static string GetGtpEngineOptionActionLabel(GtpEngineGuiOptionSpec option) => option.Type switch
-    {
-        "check" => "TOGGLE",
-        "spin" or "string" => "EDIT",
-        "combo" => "SELECT",
-        "filename" => "CHANGE",
-        "button" => "EXECUTE",
-        _ => "EDIT",
-    };
 
     private void DrawGtpEngineGuiOptionValueTooltip(GoAppSession session, Point mousePoint)
     {

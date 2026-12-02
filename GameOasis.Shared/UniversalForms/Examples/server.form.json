@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "server-destination",
+  "fields": [
+    { "id": "name", "label": "接続先の名前", "type": "string", "required": true },
+    { "id": "host", "label": "ホスト", "type": "string", "required": true },
+    { "id": "port", "label": "ポート", "type": "integer", "defaultValue": "4081", "minimum": 1, "maximum": 65535, "required": true },
+    { "id": "password", "label": "パスワード", "type": "string", "secret": true },
+    { "id": "checkConnection", "label": "接続を確認", "type": "action" }
+  ]
+}
