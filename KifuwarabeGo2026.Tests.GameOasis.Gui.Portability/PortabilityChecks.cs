@@ -61,6 +61,7 @@ internal static class PortabilityChecks
 
     public static void Run()
     {
+        EngineRegistrationChecks.Run();
         var coreAssembly = typeof(Game1).Assembly;
         var gtpExtensionsAssembly = typeof(GtpExtensionsAssembly).Assembly;
         var gtpFormalAdapterAssembly = typeof(IGtpCommandSession).Assembly;
@@ -704,7 +705,7 @@ internal static class PortabilityChecks
             GuiOptions = new() { ["MaxThinkingTimePerMoveSeconds"] = "0.125" } };
         var session = new GoAppSession();
         session.SetGtpEngineProfiles([engine]);
-        Require(session.OpenGtpEngineEditPanelForProfileId(engine.Id), "Engine editor must open.");
+        OpenLobbySettingsForTest(session);
         session.OpenGtpEngineGuiOptionsDialog();
         Require(session.EngineOptionDiscoveryError.Length == 0, session.EngineOptionDiscoveryError);
         var option = session.ActiveGtpEngineGuiOptionSpecs.Single(o => o.Id == "MaxThinkingTimePerMoveSeconds");
@@ -712,34 +713,31 @@ internal static class PortabilityChecks
         Require(session.GetGtpEngineGuiOptionDraft(option) == "0.125", "Fractional override must survive discovery.");
     }
 
+    private static void OpenLobbySettingsForTest(GoAppSession session, GoStone stone = GoStone.Black, bool cgos = false)
+    {
+        if (cgos) session.OpenCgosGtpEngineSelectionDialog(stone);
+        else session.OpenGtpEngineSelectionDialog(stone);
+        session.SetGtpEngineAppCompatibilities(session.GtpEngineProfiles.Select(_ => new GtpEngineAppCompatibility(GtpEngineAppCompatibilityKind.Supported, "TEST")));
+        session.SelectGtpEngineDialogItem(0);
+        session.OpenLobbyEngineSettings();
+        Require(session.IsLobbyEngineSettings, "Lobby settings must open after choosing a use.");
+    }
+
     public static void VerifyEngineSlotOptions()
     {
-        var discovered = new GtpEngineGuiOptionSpec("EngineSlot", "Wrapper: ｎ系", "combo", "要求ファイルに従う",
+        var option = new GtpEngineGuiOptionSpec("EngineSlot", "Wrapper: ｎ系", "combo", "要求ファイルに従う",
             Values: ["要求ファイルに従う", "１系", "２系", "３系"]);
-        var engine = new GtpEngineProfile { Id = "slot-wrapper", ExecutablePath = "any-engine.exe", DiscoveredGuiOptions = [discovered] };
-        Require(!GtpEngineGuiOptions.ForProfile(new GtpEngineProfile()).Any(x => x.Id == "EngineSlot"),
-            "Other engines must not expose the wrapper slot selector.");
-        var option = GtpEngineGuiOptions.ForProfile(engine).Single(x => x.Id == "EngineSlot");
-        Require(option.Label == "Wrapper: ｎ系" && option.Type == "combo" && option.DefaultValue == "要求ファイルに従う" &&
-            option.Values!.SequenceEqual(new[] { "要求ファイルに従う", "１系", "２系", "３系" }), "Slot dropdown must have the four requested choices.");
-        var session = new GoAppSession();
-        session.SetGtpEngineProfiles([engine]);
-        session.SetClientIdentityProfiles([new ClientIdentityProfile { Id = "identity" }]);
-        session.SetEntryProfiles([new EntryProfile { Id = "slot-entry", Kind = EntryProfileKind.Computer,
-            EngineProfileId = engine.Id, ClientIdentityProfileIds = ["identity"] }]);
-        session.OpenEntryProfileManagementDialog();
-        Require(session.OpenSelectedPlayerEditPanel(), "Slot entry must open.");
-        session.OpenEntryEngineOptionsDialog();
-        Require(session.ActiveGtpEngineGuiOptionSpecs[0].Id == option.Id, "Slot selector must appear first in wrapper entry options.");
+        var engine = new GtpEngineProfile { Id = "slot-wrapper", ExecutablePath = "any-engine.exe", DiscoveredGuiOptions = [option] };
+        Require(!GtpEngineGuiOptions.ForProfile(new GtpEngineProfile()).Any(x => x.Id == "EngineSlot"), "Unrelated engines must not expose wrapper slots.");
+        var session = new GoAppSession(); session.SetGtpEngineProfiles([engine]);
+        OpenLobbySettingsForTest(session);
+        session.OpenGtpEngineGuiOptionsDialog();
         session.SetGtpEngineGuiOptionDraft(option, "２系");
         session.CommitGtpEngineGuiOptionsDialog();
-        Require(session.SavePlayerEditDraft(), "Slot override must save.");
-        var copy = JsonSerializer.Deserialize<EntryProfile>(JsonSerializer.Serialize(session.EntryProfiles[0]))!;
-        Require(copy.EngineOptionOverrides[option.Id] == "２系", "Slot override must survive storage.");
-        Require(session.TrySelectEntryProfile(GoStone.Black, "slot-entry") && session.TrySelectCgosEntryProfile(GoStone.Black, "slot-entry"), "Slot entry must be selectable.");
-        Require(session.GetSelectedPlayerEngineProfile(GoStone.Black)?.GuiOptions[option.Id] == "２系" &&
-            session.GetCgosEngineProfileForStart(GoStone.Black)?.GuiOptions[option.Id] == "２系", "Local and CGOS launches must receive the fixed slot.");
-        Require(session.GtpEngineProfiles[0].GetGuiOption(option.Id, option.DefaultValue) == "要求ファイルに従う", "Entry override must not alter the registered engine default.");
+        session.SaveLobbyEngineSettings(session.GtpEngineEditDraft);
+        session.CloseGtpEngineEditPanel();
+        Require(session.GetLocalMatchEngineGuiOptions(GoStone.Black)[option.Id] == "２系", "Lobby slot override must reach local launch.");
+        Require(!session.GtpEngineProfiles[0].GuiOptions.ContainsKey(option.Id), "Lobby choice must not change the executable registration.");
     }
 
     public static void VerifyExternallyManagedEngineOptions()
@@ -756,7 +754,7 @@ internal static class PortabilityChecks
             };
             var session = new GoAppSession();
             session.SetGtpEngineProfiles([engine]);
-            Require(session.OpenGtpEngineEditPanelForProfileId(engine.Id), "Engine editor must open.");
+            OpenLobbySettingsForTest(session);
             session.OpenGtpEngineGuiOptionsDialog();
             Require(session.EngineOptionDiscoveryError.Length == 0, $"{format}: {session.EngineOptionDiscoveryError}");
             var option = session.ActiveGtpEngineGuiOptionSpecs.Single(item => item.Id == "Threads");
@@ -775,55 +773,35 @@ internal static class PortabilityChecks
 
     private static void VerifyEntryEngineOptions()
     {
-        var engine = new GtpEngineProfile
-        {
-            Id = "shared",
-            GuiOptions = new Dictionary<string, string>
-            {
-                [GtpEngineGuiOptions.EngineTagId] = "base",
-                [GtpEngineGuiOptions.RandomSeedId] = "10",
-            },
-        };
-        var session = new GoAppSession();
-        session.SetGtpEngineProfiles([engine]);
-        session.SetClientIdentityProfiles([new ClientIdentityProfile { Id = "identity" }]);
+        var tag = GtpEngineGuiOptions.EngineTagId;
+        var engine = new GtpEngineProfile { Id = "shared", ExecutablePath = "any-engine.exe", GuiOptions = new() { [tag] = "base" } };
+        var session = new GoAppSession(); session.SetGtpEngineProfiles([engine]);
+        session.SetClientIdentityProfiles([new ClientIdentityProfile { Id = "test-identity" }]);
         session.SetEntryProfiles([
-            new EntryProfile { Id = "first", Kind = EntryProfileKind.Computer, EngineProfileId = engine.Id, ClientIdentityProfileIds = ["identity"] },
-            new EntryProfile { Id = "second", Kind = EntryProfileKind.Computer, EngineProfileId = engine.Id, ClientIdentityProfileIds = ["identity"] },
-        ]);
-        session.OpenEntryProfileManagementDialog();
-        Require(session.OpenSelectedPlayerEditPanel(), "An entry must open for editing.");
-        session.OpenEntryEngineOptionsDialog();
-        var tag = session.ActiveGtpEngineGuiOptionSpecs.Single(option => option.Id == GtpEngineGuiOptions.EngineTagId);
-        session.SetGtpEngineGuiOptionDraft(tag, "entry-one");
-        session.CommitGtpEngineGuiOptionsDialog();
-        Require(session.HasPlayerEditChanges && session.SavePlayerEditDraft(), "An option-only edit must be savable.");
-
-        Require(session.TrySelectEntryProfile(GoStone.Black, "first") &&
-                session.TrySelectEntryProfile(GoStone.White, "second") &&
-                session.TrySelectCgosEntryProfile(GoStone.Black, "first") &&
-                session.TrySelectCgosEntryProfile(GoStone.White, "second"),
-            "Both entries must be selectable with the same registered engine.");
-        var request = KifuwarabeGo2026.PlayRoom.Launching.PlayRoomLaunchRequestFactory.CreateLocalMatch(session);
-        using var black = JsonDocument.Parse(request.Participants[0].EngineOptions!.Content);
-        using var white = JsonDocument.Parse(request.Participants[1].EngineOptions!.Content);
-        Require(black.RootElement.GetProperty(tag.Id).GetString() == "entry-one" &&
-                white.RootElement.GetProperty(tag.Id).GetString() == "base" &&
-                session.GetCgosEngineProfileForStart(GoStone.Black)?.GuiOptions[tag.Id] == "entry-one" &&
-                session.GetCgosEngineProfileForStart(GoStone.White)?.GuiOptions[tag.Id] == "base" &&
-                session.GtpEngineProfiles[0].GuiOptions[tag.Id] == "base",
-            "Local Match and CGOS must both merge options independently without modifying the registered engine.");
-
-        var copy = JsonSerializer.Deserialize<EntryProfile>(JsonSerializer.Serialize(session.EntryProfiles[0]))!;
-        Require(EntryProfilePolicy.AreEqual(copy, session.EntryProfiles[0]),
-            "An entry's overrides must survive JSON storage.");
-        Require(session.OpenSelectedPlayerEditPanel(), "The saved entry must reopen.");
-        session.OpenEntryEngineOptionsDialog();
-        session.ResetGtpEngineGuiOptionDraft(tag);
-        session.CommitGtpEngineGuiOptionsDialog();
-        Require(session.HasPlayerEditChanges && session.SavePlayerEditDraft() &&
-                session.GetSelectedPlayerEngineProfile(GoStone.Black)?.GuiOptions[tag.Id] == "base",
-            "Inherit must remove the stored override.");
+            new EntryProfile { Id = "first", Kind = EntryProfileKind.Computer, EngineProfileId = engine.Id, ClientIdentityProfileIds = ["test-identity"], EngineOptionOverrides = new() { [tag] = "legacy-entry" } },
+            new EntryProfile { Id = "second", Kind = EntryProfileKind.Computer, EngineProfileId = engine.Id, ClientIdentityProfileIds = ["test-identity"] }]);
+        Require(session.TrySelectEntryProfile(GoStone.Black, "first") && session.TrySelectEntryProfile(GoStone.White, "second") &&
+            session.TrySelectCgosEntryProfile(GoStone.Black, "first"), "Legacy entries remain selectable.");
+        Require(session.GetSelectedPlayerEngineProfile(GoStone.Black)!.GuiOptions[tag] == "legacy-entry" &&
+            session.GetCgosEngineProfileForStart(GoStone.Black)!.GuiOptions[tag] == "legacy-entry", "Legacy overrides must still reach Go adapters.");
+        OpenLobbySettingsForTest(session);
+        session.GtpEngineEditDraft.GuiOptions[tag] = "this-match";
+        session.SaveLobbyEngineSettings(session.GtpEngineEditDraft); session.CloseGtpEngineEditPanel();
+        Require(session.GetSelectedPlayerEngineProfile(GoStone.Black)!.GuiOptions[tag] == "this-match" &&
+            session.GetLocalMatchEngineGuiOptions(GoStone.Black)[tag] == "this-match" &&
+            session.GetSelectedPlayerEngineProfile(GoStone.White)!.GuiOptions[tag] == "base" &&
+            session.GetCgosEngineProfileForStart(GoStone.Black)!.GuiOptions[tag] == "legacy-entry" &&
+            session.EntryProfiles[0].EngineOptionOverrides[tag] == "legacy-entry" && session.GtpEngineProfiles[0].GuiOptions[tag] == "base",
+            "Lobby overrides must isolate colors, connectors, entries, and executable registrations.");
+        OpenLobbySettingsForTest(session, GoStone.Black, cgos: true);
+        session.GtpEngineEditDraft.GuiOptions[tag] = "cgos-match";
+        session.GtpEngineEditDraft.EnableGtpLog = false;
+        session.SaveLobbyEngineSettings(session.GtpEngineEditDraft); session.CloseGtpEngineEditPanel();
+        Require(session.GetCgosEngineProfileForStart(GoStone.Black)!.GuiOptions[tag] == "cgos-match" &&
+            !session.GetCgosEngineProfileForStart(GoStone.Black)!.EnableGtpLog &&
+            session.GetSelectedPlayerEngineProfile(GoStone.Black)!.GuiOptions[tag] == "this-match" &&
+            session.GtpEngineProfiles[0].EnableGtpLog && session.GtpEngineProfiles[0].GuiOptions[tag] == "base",
+            "CGOS lobby settings must reach its launch independently of local settings and registration defaults.");
     }
 
     private static void VerifyCgosWifiCheck()
@@ -878,7 +856,7 @@ internal static class PortabilityChecks
         }, Path.GetTempPath());
         Require(engine.DisplayName == "Engine" &&
                 engine.WorkingDirectoryModel.Value == Path.Combine(Path.GetTempPath(), "bin") &&
-                engine.GuiOptions.ContainsKey(GtpEngineGuiOptions.RandomMoveId),
+                engine.GuiOptions.Count == 0,
             "GameOasis.Application must normalize persistent GTP engine settings independently of the GUI.");
         var engineJson = JsonSerializer.Serialize(engine, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         Require(engineJson.Contains("\"workingDirectory\"", StringComparison.Ordinal) &&
@@ -888,7 +866,7 @@ internal static class PortabilityChecks
         var catalogJson = GtpEngineCatalogDocumentCodec.Serialize([engine], Path.GetTempPath());
         var catalogDocument = GtpEngineCatalogDocumentCodec.Deserialize(catalogJson, Path.GetTempPath());
         Require(catalogDocument.Profiles.Count == 1 && catalogDocument.Profiles[0].Id == "engine-1" &&
-                catalogJson.Contains("\"gtpEngines\"", StringComparison.Ordinal),
+                catalogJson.Contains("\"engines\"", StringComparison.Ordinal),
             "GameOasis.Application must own the GTP engine catalog JSON document conversion.");
 
         var connection = CgosConnectionProfilePolicy.Normalize(new CgosConnectionProfile(

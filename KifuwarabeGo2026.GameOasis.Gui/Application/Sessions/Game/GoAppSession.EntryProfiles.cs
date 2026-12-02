@@ -164,7 +164,7 @@ public sealed partial class GoAppSession
             return null;
 
         var index = FindGtpEngineIndex(player.EngineProfileId);
-        return index >= 0 ? CloneEngineWithEntryOptions(_gtpEngineProfiles[index], player) : null;
+        return index >= 0 ? ApplyLobbyEngineSettings(CloneEngineWithEntryOptions(_gtpEngineProfiles[index], player), stone, false) : null;
     }
 
     private static bool UsesEngine(EntryProfile? entry, GtpEngineProfile engine) =>

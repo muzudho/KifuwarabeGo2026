@@ -2470,8 +2470,6 @@ public class Game1 : Game
             else if (_session.PlayerEditDraft.Kind == EntryProfileKind.Computer &&
                       EditEntryProfile.Default.IsEngineChangeHit(point))
                 _session.OpenPlayerEditGtpEngineSelectionDialog();
-            else if (_session.CanEditEntryEngineOptions && entryEditor.EngineOptionsButton.IsHit(point))
-                _session.OpenEntryEngineOptionsDialog();
             else if (entryEditor.GetClientIdentityFieldHit(point, identities.Count) is { } identityField)
             {
                 _session.SelectPlayerEditClientIdentity(identityField.Index);
@@ -2492,6 +2490,20 @@ public class Game1 : Game
         if (!isManagement && selectEntryScreen.CancelButton.IsHit(point))
         {
             _session.CancelPlayerSelectionDialog();
+            return;
+        }
+
+        if (!isManagement && selectEntryScreen.MatchSettingsButton.IsHit(point) &&
+            _session.PlayerDialogSelectionIndex >= 0 && _session.PlayerDialogSelectionIndex < _session.EntryProfiles.Count &&
+            _session.EntryProfiles[_session.PlayerDialogSelectionIndex].Kind == EntryProfileKind.Computer)
+        {
+            var selected = _session.EntryProfiles[_session.PlayerDialogSelectionIndex];
+            var cgos = _session.PlayerSelectionPurpose == PlayerSelectionPurpose.Cgos;
+            var stone = _session.PlayerSelectionTargetStone;
+            if (!_session.CommitPlayerSelectionDialog()) return;
+            _pendingLobbySettingsEngineId = selected.EngineProfileId;
+            if (cgos) OpenCgosGtpEngineSelectionDialog(stone);
+            else OpenGtpEngineSelectionDialog(stone);
             return;
         }
 
@@ -6013,6 +6025,8 @@ public class Game1 : Game
         GuiOperationLog.User("Loading selectable GTP engines", $"app={appId}; role={role}; engines={profiles.Length}");
     }
 
+    private string? _pendingLobbySettingsEngineId;
+
     private void CompleteGtpEngineSelectionLoading()
     {
         var task = _gtpEngineSelectionLoadTask;
@@ -6023,9 +6037,22 @@ public class Game1 : Game
         try
         {
             _session.SetGtpEngineAppCompatibilities(task.GetAwaiter().GetResult());
+            if (_pendingLobbySettingsEngineId is { } engineId)
+            {
+                _pendingLobbySettingsEngineId = null;
+                var index = _session.GtpEngineProfiles.ToList().FindIndex(profile => profile.Id == engineId);
+                if (_session.IsGtpEngineSelectionDialogOpen && _session.CanSelectGtpEngineForCurrentApp(index))
+                {
+                    _session.SelectGtpEngineDialogItem(index);
+                    _session.OpenLobbyEngineSettings();
+                }
+                else if (_session.IsGtpEngineSelectionDialogOpen)
+                    ShowMessage("The selected engine does not support this match protocol.", "Match settings");
+            }
         }
         catch (Exception ex)
         {
+            _pendingLobbySettingsEngineId = null;
             ApplicationErrorLog.Write("GTP ENGINE SELECTION", "Could not inspect selectable GTP engines.", ex);
             _session.SetGtpEngineAppCompatibilities(
                 _session.GtpEngineProfiles.Select(_ => new GtpEngineAppCompatibility(
@@ -6114,7 +6141,7 @@ public class Game1 : Game
 
     private void RefreshCurrentGtpEngineAppCompatibilities()
     {
-        if (_session.IsGtpEngineManagement)
+        if (_session.IsProtocolNeutralEngineSelection)
         {
             _session.SetGtpEngineAppCompatibilities(_session.GtpEngineProfiles.Select(_ =>
                 new GtpEngineAppCompatibility(GtpEngineAppCompatibilityKind.Supported, "MANAGEMENT")));
@@ -6174,6 +6201,12 @@ public class Game1 : Game
                     RecheckPonnukiProvider();
                 }
             }
+            return true;
+        }
+
+        if (_session.CanOpenLobbyEngineSettings && GtpEngineRenderer.GetLobbyEngineSettingsButtonHit(point))
+        {
+            _session.OpenLobbyEngineSettings();
             return true;
         }
 
@@ -6410,40 +6443,40 @@ public class Game1 : Game
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineEditPanelFileBrowseButtonHit(point))
+        if (!_session.IsLobbyEngineSettings && GtpEngineRenderer.GetGtpEngineEditPanelFileBrowseButtonHit(point))
         {
             BrowseGtpEngineExecutablePath();
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineEditPanelWorkingDirectoryBrowseButtonHit(point))
+        if (!_session.IsLobbyEngineSettings && GtpEngineRenderer.GetGtpEngineEditPanelWorkingDirectoryBrowseButtonHit(point))
         {
             BrowseGtpEngineWorkingDirectory();
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineEditPanelLogButtonHit(point))
+        if (_session.IsLobbyEngineSettings && GtpEngineRenderer.GetGtpEngineEditPanelLogButtonHit(point))
         {
             EndGtpEngineEditField();
             _session.ToggleGtpEngineEditLog();
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineEditPanelInitialPositionProfileButtonHit(point))
+        if (_session.IsLobbyEngineSettings && GtpEngineRenderer.GetGtpEngineEditPanelInitialPositionProfileButtonHit(point))
         {
             EndGtpEngineEditField();
             _session.CycleGtpEngineInitialPositionProfile();
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineEditPanelInitialPositionMethodButtonHit(point))
+        if (_session.IsLobbyEngineSettings && GtpEngineRenderer.GetGtpEngineEditPanelInitialPositionMethodButtonHit(point))
         {
             EndGtpEngineEditField();
             _session.CycleGtpEngineInitialPositionPreferredMethod();
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineEditPanelGuiOptionsButtonHit(point))
+        if (_session.IsLobbyEngineSettings && GtpEngineRenderer.GetGtpEngineEditPanelGuiOptionsButtonHit(point))
         {
             EndGtpEngineEditField();
             _session.OpenGtpEngineGuiOptionsDialog();
@@ -6460,7 +6493,7 @@ public class Game1 : Game
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineEditPanelFieldHit(point) is { } field)
+        if (!_session.IsLobbyEngineSettings && GtpEngineRenderer.GetGtpEngineEditPanelFieldHit(point) is { } field)
         {
             BeginOrMoveGtpEngineEditField(point, field);
             return true;
@@ -6479,7 +6512,7 @@ public class Game1 : Game
             return;
         }
 
-        if (keyboard.IsKeyDown(Keys.Tab) && _previousGtpEngineKeyboard.IsKeyUp(Keys.Tab))
+        if (!_session.IsLobbyEngineSettings && keyboard.IsKeyDown(Keys.Tab) && _previousGtpEngineKeyboard.IsKeyUp(Keys.Tab))
         {
             MoveGtpEngineEditFocus(IsShiftDown(keyboard) ? -1 : 1);
             _previousGtpEngineKeyboard = keyboard;
@@ -6768,18 +6801,11 @@ public class Game1 : Game
             Filters = _platformExecutableService.SelectionFilters,
             InitialFileName = Path.GetFileName(source.ExecutablePath),
             InitialDirectory = GetInitialGtpEngineDirectory(source),
-            Title = "Select GTP engine executable",
+            Title = "Select engine executable",
         });
 
         if (fileName is null)
         {
-            return;
-        }
-
-        if (GtpEngineExecutableGuard.IsGuiApplication(fileName))
-        {
-            _session.SetGtpEngineEditWarning(GtpEngineExecutableGuard.GuiSelectedMessage);
-            ShowMessage(GtpEngineExecutableGuard.GuiSelectedMessage, "GTP engine executable");
             return;
         }
 
@@ -7003,7 +7029,7 @@ public class Game1 : Game
         {
             AllowCreateFolder = true,
             InitialDirectory = GetInitialGtpEngineDirectory(_session.GtpEngineEditDraft),
-            Title = "Select GTP engine working directory",
+            Title = "Select engine working directory",
         });
 
         if (selectedPath is null)
@@ -7023,9 +7049,13 @@ public class Game1 : Game
             return false;
         }
 
-        _session.SaveGtpEngineEditDraft(profile);
-        _session.CompleteNewEngineProfileForPlayerEdit(profile.Id);
-        _lobbyGuiController.SaveGtpEngines(_session.GtpEngineProfiles);
+        if (_session.IsLobbyEngineSettings) _session.SaveLobbyEngineSettings(profile);
+        else
+        {
+            _session.SaveGtpEngineEditDraft(profile);
+            _session.CompleteNewEngineProfileForPlayerEdit(profile.Id);
+            _lobbyGuiController.SaveGtpEngines(_session.GtpEngineProfiles);
+        }
         return true;
     }
 
@@ -7056,12 +7086,6 @@ public class Game1 : Game
             return false;
         }
 
-        if (GtpEngineExecutableGuard.IsGuiApplication(profile))
-        {
-            warning = GtpEngineExecutableGuard.GuiSelectedMessage;
-            return false;
-        }
-
         if (profile.WorkingDirectoryModel.IsEmpty)
         {
             profile.WorkingDirectoryModel = WorkingDirectoryModel.FromString(Path.GetDirectoryName(profile.ExecutablePath) ?? string.Empty);
@@ -7082,12 +7106,6 @@ public class Game1 : Game
         if (string.IsNullOrWhiteSpace(_session.GtpEngineEditDraft.ExecutablePath))
         {
             _session.SetGtpEngineEditWarning("Executable path is required.");
-            return;
-        }
-
-        if (GtpEngineExecutableGuard.IsGuiApplication(_session.GtpEngineEditDraft))
-        {
-            _session.SetGtpEngineEditWarning(GtpEngineExecutableGuard.GuiSelectedMessage);
             return;
         }
 

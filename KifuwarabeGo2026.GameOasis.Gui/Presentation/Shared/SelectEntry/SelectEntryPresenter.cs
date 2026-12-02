@@ -149,6 +149,9 @@ public sealed class SelectEntryPresenter
         screen.DeleteButton.Draw(mousePoint, drawingContext);
         screen.OrderButton.Draw(mousePoint, drawingContext);
         }
+        if (!management && session.PlayerDialogSelectionIndex >= 0 && session.PlayerDialogSelectionIndex < session.EntryProfiles.Count &&
+            session.EntryProfiles[session.PlayerDialogSelectionIndex].Kind == EntryProfileKind.Computer)
+            screen.MatchSettingsButton.Draw(mousePoint, drawingContext);
         screen.PreviousButton.Draw(mousePoint, drawingContext);
         drawingContext.DrawFittedText($"{session.PlayerSelectionPageIndex + 1} / {pageCount}", PlayerSelectionPageNumberBounds, new Color(227, 224, 210), 0.44f);
         screen.NextButton.Draw(mousePoint, drawingContext);

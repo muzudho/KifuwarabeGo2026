@@ -278,7 +278,7 @@ public sealed class GtpEngineRenderer
         DrawRect(GtpEngineSelectionDialogBounds, 2, new Color(116, 145, 146));
 
         var management = session.IsGtpEngineManagement;
-        DrawText(management ? "ENGINE PROFILES" : "SELECT ENGINE (GTP)", new Vector2(GtpEngineSelectionDialogBounds.X + 30, GtpEngineSelectionDialogBounds.Y + 24), new Color(244, 238, 218), 0.78f);
+        DrawText(session.IsProtocolNeutralEngineSelection ? "ENGINE PROFILES" : "SELECT ENGINE (GTP)", new Vector2(GtpEngineSelectionDialogBounds.X + 30, GtpEngineSelectionDialogBounds.Y + 24), new Color(244, 238, 218), 0.78f);
         var closeLabel = session.IsGtpEngineSelectionForAppProvider || management ? "CLOSE" : "CANCEL";
         DrawButton(GtpEngineSelectionDialogCancelButtonBounds, closeLabel, false, mousePoint, scale: 0.34f);
         if (!management) DrawButton(GtpEngineSelectionDialogOkButtonBounds, "USE", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.CanCommitGtpEngineSelection, scale: 0.34f);
@@ -327,10 +327,12 @@ public sealed class GtpEngineRenderer
         DrawButton(GtpEngineSelectionDialogDeleteButtonBounds, "DELETE", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.CanDeleteSelectedGtpEngine, scale: 0.42f);
         DrawButton(GtpEngineSelectionDialogOrderButtonBounds, "ORDER", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.GtpEngineProfiles.Count > 1, scale: 0.38f);
         }
+        if (session.CanOpenLobbyEngineSettings)
+            DrawButton(LobbyEngineSettingsButtonBounds, "MATCH SETTINGS", false, mousePoint, scale: 0.3f);
         DrawGtpEngineDeleteConfirmation(session, mousePoint);
         CatalogOrderPresenter.Default.Draw(_drawingContext,
             session.GtpEngineOrderEditor,
-            "GTP ENGINES",
+            "ENGINES",
             mousePoint,
             profile => profile.DisplayName,
             profile => string.IsNullOrWhiteSpace(profile.ExecutablePath) ? "EXECUTABLE NOT SET" : Path.GetFileName(profile.ExecutablePath),
@@ -384,38 +386,47 @@ public sealed class GtpEngineRenderer
         FillRect(GtpEngineEditPanelBounds, new Color(19, 24, 31, 248));
         DrawRect(GtpEngineEditPanelBounds, 2, new Color(116, 145, 146));
 
-        DrawText(session.IsGtpEngineAddPanelMode ? "ADD ENGINE (GTP)" : "EDIT ENGINE (GTP)", new Vector2(GtpEngineEditPanelBounds.X + 30, GtpEngineEditPanelBounds.Y + 24), new Color(244, 238, 218), 0.78f);
+        DrawText(session.IsLobbyEngineSettings ? "GO PARTICIPATION SETTINGS" : session.IsGtpEngineAddPanelMode ? "ADD ENGINE" : "EDIT ENGINE", new Vector2(GtpEngineEditPanelBounds.X + 30, GtpEngineEditPanelBounds.Y + 24), new Color(244, 238, 218), 0.78f);
         DrawButton(GtpEngineEditPanelCloseButtonBounds, "DISCARD", false, mousePoint, enabled: session.IsGtpEngineEditDirty, scale: 0.30f);
         DrawButton(GtpEngineEditPanelSaveButtonBounds, session.IsGtpEngineEditDirty ? "SAVE & CLOSE" : "CLOSE", false, mousePoint,
             scale: session.IsGtpEngineEditDirty ? 0.27f : 0.34f);
 
+        if (!session.IsLobbyEngineSettings)
+        {
         DrawGtpEngineEditField(session, GtpEngineProfileEditField.DisplayName, "DISPLAY", mousePoint);
         DrawGtpEngineEditField(session, GtpEngineProfileEditField.ExecutablePath, "EXE", mousePoint);
         DrawGtpEngineEditField(session, GtpEngineProfileEditField.WorkingDirectory, "WORKDIR", mousePoint);
         DrawGtpEngineEditField(session, GtpEngineProfileEditField.Arguments, "ARGS", mousePoint);
+        }
+        else DrawText(session.GtpEngineEditDraft.DisplayName, new Vector2(AddPanelControlX, 300), Color.White, 0.5f);
 
-        DrawButton(GtpEngineEditPanelGuiOptionsButtonBounds, "ENGINE OPTIONS", false, mousePoint, scale: 0.32f);
+        if (session.IsLobbyEngineSettings)
+        {
+            DrawButton(GtpEngineEditPanelGuiOptionsButtonBounds, "ENGINE OPTIONS", false, mousePoint, scale: 0.32f);
 
-        var initialPositionBounds = GtpEngineEditPanelInitialPositionRowBounds;
-        DrawDataRowFrame(initialPositionBounds);
-        DrawUiLabel(UiLabel.InCompactRow("POSITION", initialPositionBounds));
-        DrawButton(
-            GtpEngineEditPanelInitialPositionProfileButtonBounds,
-            $"PROFILE {FormatInitialPositionProfile(session.GtpEngineEditDraft.InitialPositionProfileId)}",
-            false,
-            mousePoint,
-            scale: 0.28f);
-        DrawButton(
-            GtpEngineEditPanelInitialPositionMethodButtonBounds,
-            $"METHOD {FormatInitialPositionMethod(session.GtpEngineEditDraft.InitialPositionManualPreferredMethod)}",
-            false,
-            mousePoint,
-            scale: 0.27f);
+            var initialPositionBounds = GtpEngineEditPanelInitialPositionRowBounds;
+            DrawDataRowFrame(initialPositionBounds);
+            DrawUiLabel(UiLabel.InCompactRow("POSITION", initialPositionBounds));
+            DrawButton(
+                GtpEngineEditPanelInitialPositionProfileButtonBounds,
+                $"PROFILE {FormatInitialPositionProfile(session.GtpEngineEditDraft.InitialPositionProfileId)}",
+                false,
+                mousePoint,
+                scale: 0.28f);
+            DrawButton(
+                GtpEngineEditPanelInitialPositionMethodButtonBounds,
+                $"METHOD {FormatInitialPositionMethod(session.GtpEngineEditDraft.InitialPositionManualPreferredMethod)}",
+                false,
+                mousePoint,
+                scale: 0.27f);
 
-        var logBounds = GtpEngineEditPanelLogRowBounds;
-        DrawDataRowFrame(logBounds);
-        DrawUiLabel(UiLabel.InCompactRow("GTP LOG", logBounds));
-        DrawButton(GtpEngineEditPanelLogButtonBounds, session.GtpEngineEditDraft.EnableGtpLog ? "ON" : "OFF", session.GtpEngineEditDraft.EnableGtpLog, mousePoint, scale: 0.42f);
+            var logBounds = GtpEngineEditPanelLogRowBounds;
+            DrawDataRowFrame(logBounds);
+            DrawUiLabel(UiLabel.InCompactRow("GTP LOG", logBounds));
+            DrawButton(GtpEngineEditPanelLogButtonBounds, session.GtpEngineEditDraft.EnableGtpLog ? "ON" : "OFF", session.GtpEngineEditDraft.EnableGtpLog, mousePoint, scale: 0.42f);
+        }
+        else DrawText("Protocol and game settings are configured in the match lobby.",
+            new Vector2(AddPanelControlX, 620), new Color(180, 195, 195), 0.34f);
 
         if (!string.IsNullOrWhiteSpace(session.GtpEngineEditWarning))
         {
@@ -691,7 +702,7 @@ public sealed class GtpEngineRenderer
         FillRect(GtpEngineDeleteConfirmationBounds, new Color(24, 29, 36, 252));
         DrawRect(GtpEngineDeleteConfirmationBounds, 2, new Color(255, 183, 146));
 
-        DrawText("DELETE GTP ENGINE", new Vector2(GtpEngineDeleteConfirmationBounds.X + 28, GtpEngineDeleteConfirmationBounds.Y + 24), new Color(255, 230, 160), 0.62f);
+        DrawText("DELETE ENGINE", new Vector2(GtpEngineDeleteConfirmationBounds.X + 28, GtpEngineDeleteConfirmationBounds.Y + 24), new Color(255, 230, 160), 0.62f);
         DrawFittedText($"{session.GtpEngineDeleteConfirmationName} will be removed from the list.", new Rectangle(GtpEngineDeleteConfirmationBounds.X + 28, GtpEngineDeleteConfirmationBounds.Y + 92, GtpEngineDeleteConfirmationBounds.Width - 56, 42), Color.White, 0.5f);
         DrawText("DELETE?", new Vector2(GtpEngineDeleteConfirmationBounds.X + 28, GtpEngineDeleteConfirmationBounds.Y + 150), new Color(180, 195, 195), 0.46f);
         DrawButton(GtpEngineDeleteConfirmationCancelButtonBounds, "CANCEL", false, mousePoint, scale: 0.42f);
@@ -779,8 +790,8 @@ public sealed class GtpEngineRenderer
         DrawPathPropertyRow(executablePathRowBounds, "EXE", executablePath);
         DrawPathPropertyRow(workingDirectoryRowBounds, "WORKDIR", displayWorkingDirectory);
         DrawGtpEnginePropertyRow(y + 210, "ARGS", string.IsNullOrWhiteSpace(profile.Arguments) ? "-" : profile.Arguments);
-        DrawGtpEnginePropertyRow(y + 280, "GTP LOG", profile.EnableGtpLog ? "ON" : "OFF");
-        DrawGtpEnginePropertyRow(y + 350, "APP", session.GetGtpEngineAppCompatibility(selectedIndex).Message);
+        if (!session.IsProtocolNeutralEngineSelection)
+            DrawGtpEnginePropertyRow(y + 350, "APP", session.GetGtpEngineAppCompatibility(selectedIndex).Message);
 
         // パス用ポップアップは一度に一つだけ表示する。二つのポップアップが重なると、
         // 後から描いた方が別行のホバー判定に見えてしまう。
@@ -793,10 +804,10 @@ public sealed class GtpEngineRenderer
                 mousePoint,
                 "EXE とは？",
                 [
-                    "コンピュータ碁の実行ファイルです。",
+                    "思考エンジンの実行ファイルです。",
                     "いわゆる思考エンジンです。",
-                    "GTP プロトコルに対応している",
-                    "必要があります。",
+                    "通信方法の確認は、対局への",
+                    "参加準備で行います。",
                 ],
                 _drawingContext,
                 DrawDynamicOptionText);
@@ -828,6 +839,9 @@ public sealed class GtpEngineRenderer
         DrawFittedText(value, new Rectangle(bounds.X + 152, bounds.Y + 7, bounds.Width - 168, 38), Color.White, 0.46f);
     }
 
+
+    public static bool GetLobbyEngineSettingsButtonHit(Point point) => LobbyEngineSettingsButtonBounds.Contains(point);
+    private static Rectangle LobbyEngineSettingsButtonBounds => new(950, 874, 280, 44);
 
     private static Rectangle GtpEngineSelectionDialogBounds => new(230, 126, 1460, 820);
 

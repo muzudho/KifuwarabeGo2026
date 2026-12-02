@@ -28,7 +28,8 @@ public sealed partial class GoAppSession
     public void SetPonnukiRandomSeedText(PonnukiRandomSeedRole role, string value)
     {
         if (SupportsPonnukiRandomSeed(role))
-            GetPonnukiSeedProfile(role).GuiOptions[GtpEngineGuiOptions.RandomSeedId] = value;
+            SetLobbySeed(role == PonnukiRandomSeedRole.Provider ? GoStone.Empty : role == PonnukiRandomSeedRole.Player1 ? GoStone.Black : GoStone.White,
+                false, GetPonnukiSeedProfile(role), value);
     }
 
     public PonnukiRandomSeedSnapshot ApplyPonnukiRandomSeedsAtStart()
@@ -49,7 +50,7 @@ public sealed partial class GoAppSession
     }
 
     private GtpEngineProfile GetProfileReference(GoStone stone) =>
-        _gtpEngineProfiles[stone == GoStone.Black ? SelectedBlackGtpEngineIndex : SelectedWhiteGtpEngineIndex];
+        GetSelectedPlayerEngineProfile(stone) ?? GetGtpEngineProfile(stone);
 
     private bool SupportsPonnukiPlayerRandomSeed(GoStone stone) =>
         GetSelectedEntryProfile(stone)?.Kind == EntryProfileKind.Computer &&

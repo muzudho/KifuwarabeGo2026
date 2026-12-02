@@ -26,7 +26,7 @@ public static class LobbyHomePresenter
             new(LobbyHomeTarget.Settings, "SETTINGS とは？", ["アプリケーションを設定します！"], LobbyHomeAccent.Settings),
             new(LobbyHomeTarget.LocalMatch, "LOCAL MATCH とは？", ["ローカルPCで、人間や碁エンジンが", "対局！ など。"], LobbyHomeAccent.Formal),
             new(LobbyHomeTarget.OnlineMatch, "ONLINE MATCH とは？", ["インターネット上の碁サーバーにお邪魔して", "碁エンジンが対局！"], LobbyHomeAccent.Formal),
-            new(LobbyHomeTarget.EngineProfiles, "ENGINE PROFILES とは？", ["GTPエンジンの起動設定を管理します。"], LobbyHomeAccent.Engine),
+            new(LobbyHomeTarget.EngineProfiles, "ENGINE PROFILES とは？", ["思考エンジンの起動設定を管理します。"], LobbyHomeAccent.Engine),
             new(LobbyHomeTarget.EntryProfiles, "ENTRY PROFILES とは？", ["対局へ参加させる候補を準備します。"], LobbyHomeAccent.Entry),
         ]);
 

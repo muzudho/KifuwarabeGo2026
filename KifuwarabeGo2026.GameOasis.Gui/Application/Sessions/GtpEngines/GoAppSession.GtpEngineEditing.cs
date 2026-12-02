@@ -180,6 +180,7 @@ public sealed partial class GoAppSession
         DeactivateWindow(ActiveWindowId.GtpEngineSelection);
         IsGtpEngineEditPanelOpen = true;
         ActivateWindow(ActiveWindowId.GtpEngineEdit);
+        IsLobbyEngineSettings = false;
         IsGtpEngineAddPanelMode = false;
         GtpEngineEditProfileIndex = index;
         CloseGtpEngineDeleteConfirmation();
@@ -215,9 +216,10 @@ public sealed partial class GoAppSession
         DeactivateWindow(ActiveWindowId.GtpEngineSelection);
         IsGtpEngineEditPanelOpen = true;
         ActivateWindow(ActiveWindowId.GtpEngineEdit);
+        IsLobbyEngineSettings = false;
         IsGtpEngineAddPanelMode = true;
         CloseGtpEngineDeleteConfirmation();
-        GtpEngineEditDraft = new GtpEngineProfile { DisplayName = "New GTP Engine" };
+        GtpEngineEditDraft = new GtpEngineProfile { DisplayName = "New Engine" };
         ActiveGtpEngineEditField = null;
         GtpEngineEditCaretIndex = 0;
         GtpEngineEditWarning = "";
@@ -241,6 +243,7 @@ public sealed partial class GoAppSession
         DeactivateWindow(ActiveWindowId.GtpEngineSelection);
         IsGtpEngineEditPanelOpen = true;
         ActivateWindow(ActiveWindowId.GtpEngineEdit);
+        IsLobbyEngineSettings = false;
         IsGtpEngineAddPanelMode = true;
         GtpEngineEditProfileIndex = index;
         CloseGtpEngineDeleteConfirmation();
@@ -248,7 +251,7 @@ public sealed partial class GoAppSession
         // A duplicated profile must be independently addressable by EntryProfile references.
         GtpEngineEditDraft.Id = Guid.NewGuid().ToString("N");
         GtpEngineEditDraft.DisplayName = string.IsNullOrWhiteSpace(GtpEngineEditDraft.DisplayName)
-            ? "Unnamed GTP Engine Copy"
+            ? "Unnamed Engine Copy"
             : $"{GtpEngineEditDraft.DisplayName.Trim()} Copy";
         ActiveGtpEngineEditField = null;
         GtpEngineEditCaretIndex = 0;
@@ -260,6 +263,7 @@ public sealed partial class GoAppSession
     public void CloseGtpEngineEditPanel()
     {
         var dialogSelectionIndex = GtpEngineEditProfileIndex;
+        IsLobbyEngineSettings = false;
         IsGtpEngineRandomMoveSelectionDialogOpen = false;
         DeactivateWindow(ActiveWindowId.GtpEngineComboSelection);
         IsGtpEngineGuiOptionsDialogOpen = false;

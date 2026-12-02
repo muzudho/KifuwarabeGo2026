@@ -3,18 +3,12 @@ namespace KifuwarabeGo2026.GameOasis.Application.Profiles;
 using KifuwarabeGo2026.Reference.PlayerEngine.Go.GtpExtensions.InitialPosition;
 using System.Text.Json.Serialization;
 
-public sealed class GtpEngineProfile
+/// <summary>Compatibility envelope for the Go participation adapter. Registration fields belong to EngineRegistration.</summary>
+public sealed class GtpEngineProfile : EngineRegistration
 {
     [JsonIgnore] public IReadOnlyList<GtpEngineGuiOptionSpec>? DiscoveredGuiOptions { get; set; }
-    public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string DisplayName { get; set; } = "Kifuwarabe Star Random GTP";
     public string DefaultCgosLoginName { get; set; } = "";
     public string DefaultCgosPlainTextPassword { get; set; } = "";
-    public string ExecutablePath { get; set; } = "";
-    [JsonIgnore] public WorkingDirectoryModel WorkingDirectoryModel { get; set; } = WorkingDirectoryModel.Empty;
-    [JsonPropertyName("workingDirectory")]
-    public string WorkingDirectoryStr { get => WorkingDirectoryModel.Value; set => WorkingDirectoryModel = WorkingDirectoryModel.FromString(value); }
-    public string Arguments { get; set; } = "";
     public bool EnableGtpLog { get; set; } = true;
     public string InitialPositionProfileId { get; set; } = "auto";
     public InitialPositionMethod? InitialPositionManualPreferredMethod { get; set; }
@@ -22,7 +16,7 @@ public sealed class GtpEngineProfile
     public string InitialPositionDetectedEngineName { get; set; } = "";
     public string InitialPositionDetectedEngineVersion { get; set; } = "";
     public string InitialPositionDetectedProfileId { get; set; } = "";
-    public Dictionary<string, string> GuiOptions { get; set; } = new() { [GtpEngineGuiOptions.RandomMoveId] = GtpEngineGuiOptions.ChebyshevDistanceFromStarRandomMove };
+    public Dictionary<string, string> GuiOptions { get; set; } = new();
     [JsonIgnore] public string LogPrefix { get; set; } = "";
     public GtpEngineProfile Clone() => new() { Id=Id, DisplayName=DisplayName, DefaultCgosLoginName=DefaultCgosLoginName,
         DefaultCgosPlainTextPassword=DefaultCgosPlainTextPassword, ExecutablePath=ExecutablePath, WorkingDirectoryModel=WorkingDirectoryModel,

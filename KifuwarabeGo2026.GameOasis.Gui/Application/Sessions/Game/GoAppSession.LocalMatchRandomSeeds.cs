@@ -21,15 +21,7 @@ public sealed partial class GoAppSession
     public void SetLocalMatchRandomSeedText(GoStone stone, string value)
     {
         if (!SupportsLocalMatchRandomSeed(stone)) return;
-        var entry = GetSelectedEntryProfile(stone);
-        if (UsesEngine(entry, GetGtpEngineProfile(stone)))
-        {
-            entry!.EngineOptionOverrides[GtpEngineGuiOptions.RandomSeedId] = value;
-            return;
-        }
-        var index = stone == GoStone.Black ? SelectedBlackGtpEngineIndex : SelectedWhiteGtpEngineIndex;
-        _gtpEngineProfiles[Math.Clamp(index, 0, _gtpEngineProfiles.Count - 1)]
-            .GuiOptions[GtpEngineGuiOptions.RandomSeedId] = value;
+        SetLobbySeed(stone, false, GetLocalMatchOptionsWithEntryOverrides(stone), value);
     }
 
     public LocalMatchRandomSeedSnapshot ApplyLocalMatchRandomSeedsAtStart()
@@ -50,7 +42,7 @@ public sealed partial class GoAppSession
     }
 
     private GtpEngineProfile GetLocalMatchOptionsWithEntryOverrides(GoStone stone) =>
-        CloneEngineWithEntryOptions(GetGtpEngineProfile(stone), GetSelectedEntryProfile(stone));
+        ApplyLobbyEngineSettings(CloneEngineWithEntryOptions(GetGtpEngineProfile(stone), GetSelectedEntryProfile(stone)), stone, false);
 
     private LocalMatchRandomSeedSnapshot _localMatchRandomSeeds;
 

@@ -8,6 +8,8 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["--registration-probe-fixture", var marker]) { File.WriteAllText(marker, "unexpected engine launch"); return 0; }
+        if (args is ["--engine-registration"]) { EngineRegistrationChecks.Run(); return 0; }
         if (args is ["--externally-managed-options-fixture", var format])
             return RunExternallyManagedOptionsFixture(format == "modern");
         if (args.Length > 0 && args[0] == "--play-room-child-normal-exit")
@@ -82,7 +84,7 @@ internal static class Program
             if (args is ["--engine-slot-options"])
             {
                 PortabilityChecks.VerifyEngineSlotOptions();
-                Console.WriteLine("PASS engine slot options: dropdown, entry storage, local/CGOS launch merge, default isolation");
+                Console.WriteLine("PASS engine slot options: lobby dropdown, local launch, registration isolation");
                 return 0;
             }
             if (args.Length == 1 && args[0] == "--lobby-portal")

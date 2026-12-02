@@ -226,8 +226,7 @@ public sealed class EditEntryProfile
         if (session.PlayerEditDraft.Kind == EntryProfileKind.Computer)
         {
             DrawPopupField(EngineLabel, session.PlayerEditEngineDisplayName, EngineTextBounds, mousePoint, FieldIcon.Engine, draw);
-            EngineOptionsButton.IsEnabled = session.CanEditEntryEngineOptions;
-            EngineOptionsButton.Draw(mousePoint, draw.KfwStationeryDrawingTools);
+            // Protocol-specific options are edited in the match lobby, after choosing a use.
         }
         DrawClientIdentitySection(session, mousePoint, draw);
 

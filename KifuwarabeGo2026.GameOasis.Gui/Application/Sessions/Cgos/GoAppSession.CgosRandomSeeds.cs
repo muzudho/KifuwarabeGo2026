@@ -14,14 +14,8 @@ public sealed partial class GoAppSession
         .GuiOptions.GetValueOrDefault(GtpEngineGuiOptions.RandomSeedId, "") ?? "";
     public void SetCgosRandomSeedText(GoStone stone, string value)
     {
-        var index = stone == GoStone.Black ? SelectedCgosBlackGtpEngineIndex : SelectedCgosWhiteGtpEngineIndex;
-        if (index is { } i && i >= 0 && i < _gtpEngineProfiles.Count)
-        {
-            var engine = _gtpEngineProfiles[i];
-            var entry = GetCgosSeedEntry(stone);
-            var options = UsesEngine(entry, engine) ? entry!.EngineOptionOverrides : engine.GuiOptions;
-            options[GtpEngineGuiOptions.RandomSeedId] = value;
-        }
+        if (GetCgosEngineWithEntryOptions(stone) is { } engine)
+            SetLobbySeed(stone, true, engine, value);
     }
     public GtpEngineProfile? GetCgosEngineProfileForStart(GoStone stone)
     {
@@ -39,6 +33,6 @@ public sealed partial class GoAppSession
     private GtpEngineProfile? GetCgosEngineWithEntryOptions(GoStone stone)
     {
         var engine = stone == GoStone.Black ? SelectedCgosBlackGtpEngineProfile : SelectedCgosWhiteGtpEngineProfile;
-        return engine is null ? null : CloneEngineWithEntryOptions(engine, GetCgosSeedEntry(stone));
+        return engine is null ? null : ApplyLobbyEngineSettings(CloneEngineWithEntryOptions(engine, GetCgosSeedEntry(stone)), stone, true);
     }
 }

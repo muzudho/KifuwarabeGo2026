@@ -18,7 +18,7 @@ public sealed partial class GoAppSession
         {
             _gtpEngineProfiles.Add(new GtpEngineProfile
             {
-                DisplayName = "GTP Engine Not Configured",
+                DisplayName = "Engine Not Configured",
                 ExecutablePath = "",
                 WorkingDirectoryModel = WorkingDirectoryModel.Empty,
             });
@@ -32,8 +32,6 @@ public sealed partial class GoAppSession
         _gtpEngineAppCompatibilities.Clear();
         _gtpEngineAppCompatibilities.AddRange(_gtpEngineProfiles.Select(
             _ => new GtpEngineAppCompatibility(GtpEngineAppCompatibilityKind.LegacyPlay, "LEGACY FORMAL APP")));
-        SetCgosPlayerCredentials(GoStone.Black, _gtpEngineProfiles[0].DefaultCgosLoginName, _gtpEngineProfiles[0].DefaultCgosPlainTextPassword);
-        SetCgosPlayerCredentials(GoStone.White, _gtpEngineProfiles[0].DefaultCgosLoginName, _gtpEngineProfiles[0].DefaultCgosPlainTextPassword);
     }
 
     public void OpenGtpEngineOrderEditor()

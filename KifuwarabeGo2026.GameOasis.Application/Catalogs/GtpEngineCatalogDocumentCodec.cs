@@ -3,6 +3,7 @@ namespace KifuwarabeGo2026.GameOasis.Application.Catalogs;
 using KifuwarabeGo2026.GameOasis.Application.Profiles;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 
 public sealed record GtpEngineCatalogDocumentResult(IReadOnlyList<GtpEngineProfile> Profiles, bool RequiresSave, bool DuplicateIdsRepaired);
 
@@ -16,7 +17,16 @@ public static class GtpEngineCatalogDocumentCodec
 
     public static GtpEngineCatalogDocumentResult Deserialize(string json, string listDirectory)
     {
-        var profiles = JsonSerializer.Deserialize<Document>(json, JsonOptions)?.GtpEngines ?? [];
+        var document = JsonSerializer.Deserialize<Document>(json, JsonOptions) ?? new();
+        var profiles = document.Engines is null ? document.GtpEngines ?? [] : document.Engines.Select(registration =>
+        {
+            var profile = document.GtpParticipationDefaults.TryGetValue(registration.Id, out var defaults)
+                ? defaults.Deserialize<GtpEngineProfile>(JsonOptions) ?? new() : new GtpEngineProfile();
+            profile.Id = registration.Id; profile.DisplayName = registration.DisplayName;
+            profile.ExecutablePath = registration.ExecutablePath; profile.WorkingDirectoryModel = registration.WorkingDirectoryModel;
+            profile.Arguments = registration.Arguments;
+            return profile;
+        }).ToList();
         var requiresSave = profiles.Any(profile => string.IsNullOrWhiteSpace(profile.Id));
         var duplicateIdsRepaired = false;
         var usedIds = new HashSet<string>(StringComparer.Ordinal);
@@ -33,12 +43,22 @@ public static class GtpEngineCatalogDocumentCodec
         return new(normalized, requiresSave, duplicateIdsRepaired);
     }
 
-    public static string Serialize(IEnumerable<GtpEngineProfile> profiles, string listDirectory) =>
-        JsonSerializer.Serialize(new Document
+    public static string Serialize(IEnumerable<GtpEngineProfile> profiles, string listDirectory)
+    {
+        var entries = profiles.Select(profile => ToStoredEntry(GtpEngineProfilePolicy.Normalize(profile, listDirectory), listDirectory)).ToList();
+        var defaults = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var profile in entries)
         {
-            GtpEngines = profiles.Select(profile => ToStoredEntry(
-                GtpEngineProfilePolicy.Normalize(profile, listDirectory), listDirectory)).ToList(),
-        }, JsonOptions);
+            // Legacy Go defaults survive a round trip, outside the protocol-neutral registrations.
+            var node = JsonSerializer.SerializeToNode(profile, JsonOptions)!.AsObject();
+            foreach (var key in new[] { "id", "displayName", "executablePath", "workingDirectory", "arguments" }) node.Remove(key);
+            if (profile.GuiOptions.Count > 0 || !profile.EnableGtpLog || profile.InitialPositionProfileId != "auto" ||
+                profile.InitialPositionManualPreferredMethod is not null || profile.InitialPositionDetectedMethod is not null ||
+                profile.DefaultCgosLoginName.Length > 0 || profile.DefaultCgosPlainTextPassword.Length > 0)
+                defaults[profile.Id] = JsonSerializer.SerializeToElement(node, JsonOptions);
+        }
+        return JsonSerializer.Serialize(new Document { Engines = entries.Select(entry => entry.ToRegistration()).ToList(), GtpParticipationDefaults = defaults }, JsonOptions);
+    }
 
     private static string CreateUniqueId(ISet<string> usedIds)
     {
@@ -62,5 +82,10 @@ public static class GtpEngineCatalogDocumentCodec
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
     }
 
-    private sealed class Document { public List<GtpEngineProfile> GtpEngines { get; set; } = []; }
+    private sealed class Document
+    {
+        public List<EngineRegistration>? Engines { get; set; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<GtpEngineProfile>? GtpEngines { get; set; }
+        public Dictionary<string, JsonElement> GtpParticipationDefaults { get; set; } = new(StringComparer.Ordinal);
+    }
 }

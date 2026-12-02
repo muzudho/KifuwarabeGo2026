@@ -108,8 +108,8 @@ public sealed partial class GoAppSession
 
         return consumed;
     }
-    public bool CanEditEntryEngineOptions => IsPlayerEditPanelOpen && PlayerEditDraft.Kind == EntryProfileKind.Computer &&
-        FindGtpEngineIndex(PlayerEditDraft.EngineProfileId) >= 0;
+    // Kept for compatibility with legacy callers. Entry registration never negotiates a protocol.
+    public bool CanEditEntryEngineOptions => false;
 
     public void OpenEntryEngineOptionsDialog()
     {
@@ -129,7 +129,11 @@ public sealed partial class GoAppSession
             ? _gtpEngineProfiles[index].GetGuiOption(option.Id, option.DefaultValue) : option.DefaultValue);
     }
 
-    public void OpenGtpEngineGuiOptionsDialog() => OpenGtpEngineGuiOptionsDialog(GtpEngineEditDraft.GuiOptions);
+    public void OpenGtpEngineGuiOptionsDialog()
+    {
+        if (!IsLobbyEngineSettings && !IsAppProviderGameSettingsDialogOpen) return;
+        OpenGtpEngineGuiOptionsDialog(GtpEngineEditDraft.GuiOptions);
+    }
 
     private void OpenGtpEngineGuiOptionsDialog(Dictionary<string, string> values)
     {
@@ -149,7 +153,7 @@ public sealed partial class GoAppSession
     {
         _appProviderGameSettingSpecs = specs.Count > 0 ? specs : GtpEngineGuiOptions.PonnukiProviderSpecs;
         GtpEngineEditProfileIndex = Math.Clamp(SelectedAppProviderEngineIndex, 0, _gtpEngineProfiles.Count - 1);
-        GtpEngineEditDraft = _gtpEngineProfiles[GtpEngineEditProfileIndex].Clone();
+        GtpEngineEditDraft = SelectedAppProviderEngine.Clone();
         IsAppProviderGameSettingsDialogOpen = true;
         OpenGtpEngineGuiOptionsDialog();
     }
@@ -172,7 +176,7 @@ public sealed partial class GoAppSession
     public IReadOnlyList<GtpEngineProfile> CommitAppProviderGameSettingsDialog()
     {
         CommitGtpEngineGuiOptionsDialog();
-        ReplaceSelectedGtpEngine(GtpEngineEditDraft);
+        _lobbyEngineSettings[(false, GoStone.Empty, GtpEngineEditDraft.Id)] = GtpEngineEditDraft.Clone();
         IsAppProviderGameSettingsDialogOpen = false;
         return _gtpEngineProfiles;
     }

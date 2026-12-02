@@ -6,7 +6,7 @@ public static class GtpEngineProfilePolicy
     {
         var normalized = profile.Clone();
         normalized.Id = string.IsNullOrWhiteSpace(normalized.Id) ? Guid.NewGuid().ToString("N") : normalized.Id;
-        normalized.DisplayName = string.IsNullOrWhiteSpace(normalized.DisplayName) ? "Unnamed GTP Engine" : normalized.DisplayName.Trim();
+        normalized.DisplayName = string.IsNullOrWhiteSpace(normalized.DisplayName) ? "Unnamed Engine" : normalized.DisplayName.Trim();
         normalized.DefaultCgosLoginName = normalized.DefaultCgosLoginName?.Trim() ?? "";
         normalized.DefaultCgosPlainTextPassword ??= "";
         normalized.InitialPositionProfileId = string.IsNullOrWhiteSpace(normalized.InitialPositionProfileId) ? "auto" : normalized.InitialPositionProfileId.Trim();
@@ -18,7 +18,7 @@ public static class GtpEngineProfilePolicy
             ? WorkingDirectoryModel.FromString(Path.GetDirectoryName(normalized.ExecutablePath) ?? baseDirectory)
             : WorkingDirectoryModel.FromString(ResolvePath(normalized.WorkingDirectoryModel.Value, baseDirectory));
         normalized.GuiOptions ??= [];
-        foreach (var option in GtpEngineGuiOptions.ForProfile(normalized)) normalized.GuiOptions.TryAdd(option.Id, option.DefaultValue);
+        // Protocol-specific defaults are resolved by the participation adapter, never during registration.
         return normalized;
     }
 

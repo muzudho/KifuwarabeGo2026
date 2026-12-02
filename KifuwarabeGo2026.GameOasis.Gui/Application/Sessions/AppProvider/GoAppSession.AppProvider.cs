@@ -13,7 +13,7 @@ public sealed partial class GoAppSession
     public string SelectedAppProviderEngineDisplayName =>
         HasSelectedAppProviderEngine ? _gtpEngineProfiles[SelectedAppProviderEngineIndex].DisplayName : "未選択";
     public GtpEngineProfile SelectedAppProviderEngine =>
-        _gtpEngineProfiles[Math.Clamp(SelectedAppProviderEngineIndex, 0, _gtpEngineProfiles.Count - 1)];
+        ApplyLobbyEngineSettings(_gtpEngineProfiles[Math.Clamp(SelectedAppProviderEngineIndex, 0, _gtpEngineProfiles.Count - 1)], KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.Empty, false);
 
     public bool CanUseSelectedAppProvider
     {

@@ -78,7 +78,18 @@ public sealed class GtpEngineCatalog
     public void Save(IEnumerable<GtpEngineProfile> profiles)
     {
         var listDirectory = Path.GetDirectoryName(ListPath) ?? AppContext.BaseDirectory;
-        _store.WriteAllText(ListPath, GtpEngineCatalogDocumentCodec.Serialize(profiles, listDirectory));
+        var content = GtpEngineCatalogDocumentCodec.Serialize(profiles, listDirectory);
+        if (_store.Exists(ListPath))
+        {
+            var previous = _store.ReadAllText(ListPath);
+            using var document = System.Text.Json.JsonDocument.Parse(previous);
+            if (document.RootElement.EnumerateObject().Any(property => property.Name.Equals("gtpEngines", StringComparison.OrdinalIgnoreCase)))
+            {
+                var backup = ListPath + ".before-neutral-registration.bak";
+                if (!_store.Exists(backup)) _store.WriteAllText(backup, previous);
+            }
+        }
+        _store.WriteAllText(ListPath, content);
     }
 
     private static string CreateUniqueId(IEnumerable<string> usedIds)

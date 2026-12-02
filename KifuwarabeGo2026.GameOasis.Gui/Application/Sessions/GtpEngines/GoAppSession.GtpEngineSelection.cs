@@ -9,6 +9,10 @@ using System.Linq;
 /// <summary>ローカル対局・CGOSに割り当てるGTPエンジンを選択します。</summary>
 public sealed partial class GoAppSession
 {
+    public bool IsProtocolNeutralEngineSelection => EngineSelectionPurpose is GtpEngineSelectionPurpose.Management or GtpEngineSelectionPurpose.PlayerEdit;
+    public bool CanOpenLobbyEngineSettings => !IsProtocolNeutralEngineSelection && !IsGtpEngineSelectionForAppProvider && !IsGtpEngineCompatibilityLoading &&
+        GtpEngineDialogSelectionIndex >= 0 && GtpEngineDialogSelectionIndex < _gtpEngineProfiles.Count && CanCommitGtpEngineSelection;
+
     public bool IsGtpEngineCompatibilityLoading { get; private set; }
 
     public void OpenGtpEngineSelectionDialog(GoStone stone, string appId = "play")
@@ -69,6 +73,12 @@ public sealed partial class GoAppSession
             throw new ArgumentOutOfRangeException(nameof(stone), stone, "GTP engine can be selected only for black or white.");
         }
 
+        if (IsProtocolNeutralEngineSelection)
+        {
+            IsGtpEngineCompatibilityLoading = false;
+            _gtpEngineAppCompatibilities.Clear();
+            _gtpEngineAppCompatibilities.AddRange(_gtpEngineProfiles.Select(_ => new GtpEngineAppCompatibility(GtpEngineAppCompatibilityKind.Supported, "REGISTERED")));
+        }
         IsTournamentRulesSelectionDialogOpen = false;
         DeactivateWindow(ActiveWindowId.TournamentRulesSelection);
         IsTournamentRulesAddPanelOpen = false;
@@ -151,7 +161,9 @@ public sealed partial class GoAppSession
         _ => GtpEngineSelectionTargetStone == GoStone.Black ? SelectedBlackGtpEngineIndex : SelectedWhiteGtpEngineIndex,
     };
 
-    public bool CanCommitGtpEngineSelection => CanSelectGtpEngineForCurrentApp(GtpEngineDialogSelectionIndex);
+    public bool CanCommitGtpEngineSelection => IsProtocolNeutralEngineSelection
+        ? GtpEngineDialogSelectionIndex >= 0 && GtpEngineDialogSelectionIndex < _gtpEngineProfiles.Count
+        : CanSelectGtpEngineForCurrentApp(GtpEngineDialogSelectionIndex);
 
     public bool CanSelectGtpEngineForCurrentApp(int index) =>
         index >= 0 &&
@@ -240,6 +252,6 @@ public sealed partial class GoAppSession
             _ => throw new ArgumentOutOfRangeException(nameof(stone), stone, "GTP engine can be read only for black or white."),
         };
 
-        return _gtpEngineProfiles[Math.Clamp(index, 0, _gtpEngineProfiles.Count - 1)].Clone();
+        return ApplyLobbyEngineSettings(_gtpEngineProfiles[Math.Clamp(index, 0, _gtpEngineProfiles.Count - 1)], stone, false);
     }
 }
