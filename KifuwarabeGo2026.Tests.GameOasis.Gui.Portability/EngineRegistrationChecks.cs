@@ -12,16 +12,17 @@ using KifuwarabeGo2026.GameOasis.Gui.Application;
 
 internal static class EngineRegistrationChecks
 {
-    public static void Run()
+    public static void Run(string? externalExecutable = null)
     {
         var marker = Path.Combine(Path.GetTempPath(), "engine-registration-probe-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var executable = Environment.ProcessPath!;
+            var executable = externalExecutable is null ? Environment.ProcessPath! : Path.GetFullPath(externalExecutable);
+            Check(File.Exists(executable), "Engine executable must exist");
             var args = executable.EndsWith("dotnet.exe", StringComparison.OrdinalIgnoreCase)
                 ? "\"" + typeof(EngineRegistrationChecks).Assembly.Location + "\" " : "";
             var engine = new GtpEngineProfile { Id = "usi-engine", DisplayName = "Shogi Engine", ExecutablePath = executable,
-                Arguments = args + "--registration-probe-fixture \"" + marker + "\"" };
+                Arguments = externalExecutable is null ? args + "--registration-probe-fixture \"" + marker + "\"" : "" };
             var session = new GoAppSession(); session.SetGtpEngineProfiles([engine]);
             session.SetGtpEngineAppCompatibilities([new(GtpEngineAppCompatibilityKind.CheckFailed, "Not GTP")]);
             session.OpenGtpEngineManagementDialog(); session.OpenGtpEngineEditPanel();

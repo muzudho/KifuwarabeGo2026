@@ -10,6 +10,7 @@ internal static class Program
     {
         if (args is ["--registration-probe-fixture", var marker]) { File.WriteAllText(marker, "unexpected engine launch"); return 0; }
         if (args is ["--engine-registration"]) { EngineRegistrationChecks.Run(); return 0; }
+        if (args is ["--engine-registration-executable", var engineExecutable]) { EngineRegistrationChecks.Run(engineExecutable); return 0; }
         if (args is ["--externally-managed-options-fixture", var format])
             return RunExternallyManagedOptionsFixture(format == "modern");
         if (args.Length > 0 && args[0] == "--play-room-child-normal-exit")
