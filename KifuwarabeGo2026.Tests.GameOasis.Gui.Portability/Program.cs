@@ -8,6 +8,10 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["--switch-engine-fixture", var slot]) return EngineSwitchingChecks.Fixture(slot);
+        if (args is ["--gtp-engine-switching", var gtpWrapperDirectory]) { EngineSwitchingChecks.RunGtp(gtpWrapperDirectory); return 0; }
+        if (args is ["--engine-switching"]) { EngineSwitchingChecks.Run(); return 0; }
+        if (args is ["--engine-switching", var wrapperDirectory]) { EngineSwitchingChecks.Run(wrapperDirectory); return 0; }
         if (args is ["--lobby-profile-fixture", var profileDirectory])
         {
             KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Configure(["--data-directory", profileDirectory]);
@@ -114,6 +118,7 @@ internal static class Program
                 Console.WriteLine("PASS: Play-room launch checks.");
                 return 0;
             }
+            EngineSwitchingChecks.Run();
             PortabilityChecks.Run();
             LobbyPortalChecks.Run();
                 ConnectorRegistrationChecks.Run();

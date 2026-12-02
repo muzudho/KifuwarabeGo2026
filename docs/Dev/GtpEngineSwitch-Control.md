@@ -1,5 +1,12 @@
 # 外部プログラム向け：次局の思考エンジン切替
 
+## 共通化後の実装境界
+
+系統選択・外部要求・起動・受付結果・状態記録は `GameOasis.Shared/EngineSwitching` に移しました。GTP の処理は `OasisGo.Tools.GtpEngineSwitch` にあります。EXE 名と外部 JSON 契約は従来どおりです。更新時は publish 出力の `GameOasis.Shared.dll` も一緒に配布してください。
+現在の実装は１～９系に対応します。以下の３系構成例と当時の配置記録はそのまま残します。
+
+詳細: [共通 EngineSwitching](../../GameOasis.Shared/EngineSwitching/README.md)
+
 配布ルート：D:\Projects\KifuwarabeGoPolypropylene
 実行入口：KifuwarabeGo2026.Tools.GtpEngineSwitch.exe
 機械可読の案内：engine-control.json（schemaVersion=1）。記載する相対パスはこのルート基準。

@@ -67,7 +67,7 @@
   <Project Path="KifuwarabeGo2026.Tests.GameOasis.Integration.ProtocolG/KifuwarabeGo2026.Tests.GameOasis.Integration.ProtocolG.csproj" />
   <Project Path="KifuwarabeGo2026.Tests.GameOasis.Integration.ProtocolP/KifuwarabeGo2026.Tests.GameOasis.Integration.ProtocolP.csproj" />
   <Project Path="KifuwarabeGo2026.LobbyGui.MonoGame/KifuwarabeGo2026.LobbyGui.MonoGame.csproj" />
-  <Project Path="KifuwarabeGo2026.Tools.GtpEngineSwitch/KifuwarabeGo2026.Tools.GtpEngineSwitch.csproj" />
+  <Project Path="OasisGo.Tools.GtpEngineSwitch/OasisGo.Tools.GtpEngineSwitch.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj" />
   <Project Path="OasisShogi.Connectors.Csa.Application/OasisShogi.Connectors.Csa.Application.csproj" />

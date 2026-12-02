@@ -2,25 +2,31 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-internal sealed record EngineLaunch(Process Process, int Primary, string Executable, string StatusPath)
-{
-    public void WriteStatus(string state, int? exitCode = null) => SwitchControl.TryWrite(StatusPath, new
-    {
-        schemaVersion = 1, state, runningPrimary = Primary, wrapperPid = Environment.ProcessId,
-        enginePid = Process.Id, executable = Executable, updatedUtc = DateTimeOffset.UtcNow, exitCode,
-    });
-}
+namespace GameOasis.Shared.EngineSwitching;
 
-internal static class SwitchControl
+public sealed class EngineSwitchController
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-    private static readonly string Root = AppContext.BaseDirectory;
-    private static readonly string ConfigurationPath = Path.Combine(Root, "engine-switch.json");
-    private static readonly string RequestPath = Path.Combine(Root, "request-primary.json");
+    private readonly string Root;
+    private readonly Action<string> diagnostic;
 
-    public static EngineLaunch Start(int? fixedPrimary = null, bool consumeRequest = true)
+    /// <summary>Creates a controller for one wrapper directory. No engine protocol is interpreted.</summary>
+    public EngineSwitchController(string rootDirectory, Action<string>? diagnostic = null)
     {
-        // Serialize next-game selection, request consumption, and configuration updates across wrappers.
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
+        Root = Path.GetFullPath(rootDirectory);
+        this.diagnostic = diagnostic ?? (_ => { });
+        ConfigurationPath = Path.Combine(Root, "engine-switch.json");
+        RequestPath = Path.Combine(Root, "request-primary.json");
+    }
+    private readonly string ConfigurationPath;
+    private readonly string RequestPath;
+
+    /// <summary>Starts a selected engine; the caller owns its protocol and lifetime.
+    /// Preview or fixed selection never consumes a pending external request.</summary>
+    public EngineLaunch Start(int? fixedPrimary = null, bool consumeRequest = true)
+    {
+        // Serialize engine selection, request consumption, and configuration updates across wrappers.
         using var gate = AcquireGate();
         var configuration = JsonNode.Parse(File.ReadAllText(ConfigurationPath)) as JsonObject
             ?? throw new InvalidDataException("engine-switch.json must be an object.");
@@ -72,22 +78,22 @@ internal static class SwitchControl
                     finally { candidate.Dispose(); }
                 }
                 Receipt(claimed, requestId, requested, "rejected", current, error.Message);
-                Console.Error.WriteLine("GTP switch request rejected; keeping primary " + current + ": " + error.Message);
+                diagnostic("Engine switch request rejected; keeping primary " + current + ": " + error.Message);
             }
         }
         var selected = Resolve(configuration, current);
         return RecordLaunch(StartProcess(selected), current, selected.Executable);
     }
 
-    private static EngineLaunch RecordLaunch(Process child, int primary, string executable)
+    private EngineLaunch RecordLaunch(Process child, int primary, string executable)
     {
         var path = Path.Combine(Root, "engine-status", Environment.ProcessId + ".json");
-        var launch = new EngineLaunch(child, primary, executable, path);
+        var launch = new EngineLaunch(child, primary, executable, path, TryWrite);
         launch.WriteStatus("running");
         return launch;
     }
 
-    private static void Receipt(string claimed, string? requestId, int? requested, string status, int selected, string? error)
+    private void Receipt(string claimed, string? requestId, int? requested, string status, int selected, string? error)
     {
         var receipt = new { schemaVersion = 1, requestId, requestedPrimary = requested, status,
             selectedPrimary = selected, processedUtc = DateTimeOffset.UtcNow, wrapperPid = Environment.ProcessId,
@@ -101,7 +107,7 @@ internal static class SwitchControl
         if (primary is < 1 or > 9) throw new InvalidDataException("Primary must be between 1 and 9.");
     }
 
-    private static (string Executable, string[] Arguments) Resolve(JsonObject configuration, int primary)
+    private (string Executable, string[] Arguments) Resolve(JsonObject configuration, int primary)
     {
         if (configuration["engines"] is not JsonArray engines || engines.Count is < 1 or > 9 || primary > engines.Count || engines[primary - 1] is not JsonObject slot)
             throw new InvalidDataException("Requested slot is not configured (up to nine engine slots supported).");
@@ -125,10 +131,10 @@ internal static class SwitchControl
             CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true,
         };
         foreach (string argument in engine.Arguments) start.ArgumentList.Add(argument);
-        return Process.Start(start) ?? throw new InvalidOperationException("Could not start the selected GTP engine.");
+        return Process.Start(start) ?? throw new InvalidOperationException("Could not start the selected engine.");
     }
 
-    private static FileStream AcquireGate()
+    private FileStream AcquireGate()
     {
         var clock = Stopwatch.StartNew();
         while (true)
@@ -141,10 +147,10 @@ internal static class SwitchControl
     public static bool IsControlError(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or
         JsonException or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or FormatException;
 
-    public static void TryWrite(string path, object value)
+    internal void TryWrite(string path, object value)
     {
         try { WriteAtomic(path, value); }
-        catch (Exception error) when (IsControlError(error)) { Console.Error.WriteLine("GTP switch status write failed: " + error.Message); }
+        catch (Exception error) when (IsControlError(error)) { diagnostic("Engine switch status write failed: " + error.Message); }
     }
 
     private static void WriteAtomic(string path, object value)

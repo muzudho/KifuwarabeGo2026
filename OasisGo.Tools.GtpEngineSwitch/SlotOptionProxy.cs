@@ -1,10 +1,14 @@
+using GameOasis.Shared.EngineSwitching;
 using System.Text.Json.Nodes;
 
 // GUIには一つのGTPエンジンとして見せる。子の設定内容をここへ複製しない。
+namespace OasisGo.Tools.GtpEngineSwitch;
+
 internal sealed class SlotOptionProxy
 {
     private static readonly string[] Choices = ["要求ファイルに従う", "１系", "２系", "３系", "４系", "５系", "６系", "７系", "８系", "９系"];
     private static readonly string[] OptionCommands = ["kfw-options", "kfw-get-option", "kfw-set-option"];
+    private readonly EngineSwitchController control = new(AppContext.BaseDirectory, Console.Error.WriteLine);
     private EngineLaunch? launch;
     private int selection;
     private bool gameStarted;
@@ -54,7 +58,7 @@ internal sealed class SlotOptionProxy
                     if (!metadata && !gameStarted)
                     {
                         await StopAsync();
-                        launch = SwitchControl.Start(selection == 0 ? null : selection);
+                        launch = control.Start(selection == 0 ? null : selection);
                         await ReplayEditableOptionsAsync();
                         gameStarted = true;
                     }
@@ -74,7 +78,7 @@ internal sealed class SlotOptionProxy
         finally { await StopAsync(); }
     }
 
-    private void EnsurePreview() => launch ??= SwitchControl.Start(selection == 0 ? null : selection, consumeRequest: false);
+    private void EnsurePreview() => launch ??= control.Start(selection == 0 ? null : selection, consumeRequest: false);
 
     private async Task<string> DescribeAsync()
     {
