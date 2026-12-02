@@ -105,6 +105,7 @@ public partial class Game1 : Game
     {
         var screen = Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default;
         if (screen.Back.IsHit(point)) { _isConnectorRegistrationOpen = false; return; }
+        if (_connectorUpdate is not null) return;
         var registrations = _lobbyGuiController.Connectors!.Registrations;
         for (var row = 0; row < 3; row++)
         {
@@ -116,6 +117,14 @@ public partial class Game1 : Game
         if (screen.Next.IsHit(point) && (_connectorSelectedIndex / 3 + 1) * 3 < registrations.Count) { _connectorSelectedIndex = (_connectorSelectedIndex / 3 + 1) * 3; return; }
         try
         {
+            if (screen.Update.IsHit(point) && registrations.Count > 0)
+            {
+                var selected = registrations[Math.Clamp(_connectorSelectedIndex, 0, registrations.Count - 1)];
+                if (IsAnyCgosConnectionRunning) _connectorRegistrationMessage = "接続を終了してから更新してください。";
+                else if (KifuwarabeGo2026.GameOasis.Storage.ConnectorPackageUpdater.Supports(selected.Id)) StartConnectorUpdate(selected);
+                else _connectorRegistrationMessage = "このコネクターの自動更新元は未登録です。";
+                return;
+            }
             if (screen.Browse.IsHit(point))
             {
                 if (IsAnyCgosConnectionRunning) { _connectorRegistrationMessage = "接続を終了してから登録してください。"; return; }
@@ -457,6 +466,7 @@ public partial class Game1 : Game
         TickRemoteConnections();
         CompleteAppProviderSelectionLoading();
         CompleteGuiReleaseUpdate();
+        CompleteConnectorUpdate();
         CompleteGtpEngineSelectionLoading();
         CompleteRestoredAppProviderCheck();
         CompleteAppProviderSettingsEvaluation();
@@ -962,7 +972,7 @@ public partial class Game1 : Game
                     DrawCsaConnector(backgroundMousePosition);
                 else if (_isConnectorRegistrationOpen)
                     Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default.Draw(_presentationServices.Stationery,
-                        backgroundMousePosition, _lobbyGuiController.Connectors!.Registrations, _connectorSelectedIndex, IsAnyCgosConnectionRunning, _connectorRegistrationMessage);
+                        backgroundMousePosition, _lobbyGuiController.Connectors!.Registrations, _connectorSelectedIndex, IsAnyCgosConnectionRunning || _connectorUpdate is not null, _connectorRegistrationMessage);
                 else if (_isApplicationSettingsOpen)
                     ApplicationSettingsScreen.Default.Draw(_presentationServices.Stationery, backgroundMousePosition, _applicationSettingsPage, ApplicationSettings.Current.LogRootDirectory, ApplicationSettings.Current.SgfSaveDirectory, ApplicationSettings.Current.ScreenshotSaveDirectory, _lobbyViewState.ApplicationSettingsPath, _lobbyViewState.GtpEngineSettingsPath, _guiLogFiles, _selectedGuiLogIndex, _applicationSettingsMessage);
                 else
