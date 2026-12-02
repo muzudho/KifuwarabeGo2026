@@ -99,6 +99,10 @@ if ($status.Count -gt 0 -and -not $AllowDirty) {
 }
 
 $versionProjects = @(
+    'OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj',
+    'OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj',
+    'OasisShogi.Connectors.Csa.Application/OasisShogi.Connectors.Csa.Application.csproj',
+    'OasisShogi.Connectors.Csa.Gui/OasisShogi.Connectors.Csa.Gui.csproj',
     'KifuwarabeGo2026.InstallerGui\KifuwarabeGo2026.InstallerGui.csproj',
     'KifuwarabeGo2026.InstallerGui.Platform\KifuwarabeGo2026.InstallerGui.Platform.csproj',
     'KifuwarabeGo2026.InstallerGui.Presentation\KifuwarabeGo2026.InstallerGui.Presentation.csproj',
@@ -121,7 +125,7 @@ $versionProjects = @(
     'Samples\External.PlayRoomEngine.Counter\External.PlayRoomEngine.Counter.csproj',
     'KifuwarabeGo2026.GameOasis.Gui.Windows\KifuwarabeGo2026.GameOasis.Gui.Windows.csproj',
     'KifuwarabeGo2026.GameOasis.Gui\KifuwarabeGo2026.GameOasis.Gui.csproj',
-    'KifuwarabeGo2026.FormalAdapter.Cgos\KifuwarabeGo2026.FormalAdapter.Cgos.csproj',
+    'OasisGo.Connectors.Cgos.Protocol\OasisGo.Connectors.Cgos.Protocol.csproj',
     'KifuwarabeGo2026.FormalAdapter.Gtp\KifuwarabeGo2026.FormalAdapter.Gtp.csproj',
     'KifuwarabeGo2026.FormalAdapter.Sgf\KifuwarabeGo2026.FormalAdapter.Sgf.csproj',
     'KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host\KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host.csproj',
@@ -130,7 +134,7 @@ $versionProjects = @(
     'KifuwarabeGo2026.Reference.PlayerEngine\KifuwarabeGo2026.Reference.PlayerEngine.csproj',
     'KifuwarabeGo2026.Reference.PlayDomain.Go\KifuwarabeGo2026.Reference.PlayDomain.Go.csproj',
     'KifuwarabeGo2026.StationeryUI\KifuwarabeGo2026.StationeryUI.csproj',
-    'KifuwarabeGo2026.Reference.Communication.Cgos.Host\KifuwarabeGo2026.Reference.Communication.Cgos.Host.csproj'
+    'OasisGo.Connectors.Cgos.Host\OasisGo.Connectors.Cgos.Host.csproj'
 )
 $versionProjects | ForEach-Object { Assert-ProjectVersion -ProjectPath $_ }
 
@@ -216,6 +220,10 @@ Assert-FileExists -LiteralPath @(
     "$guiPublish\KifuwarabeGo2026.Gui.deps.json",
     "$guiPublish\KifuwarabeGo2026.Gui.runtimeconfig.json",
     "$guiPublish\KifuwarabeGo2026.GameOasis.Gui.dll",
+    "$guiPublish\OasisGo.Connectors.Cgos.Application.dll",
+    "$guiPublish\OasisGo.Connectors.Cgos.Gui.dll",
+    "$guiPublish\OasisShogi.Connectors.Csa.Application.dll",
+    "$guiPublish\OasisShogi.Connectors.Csa.Gui.dll",
     "$guiPublish\KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows.exe",
     "$guiPublish\KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows.dll",
     "$guiPublish\KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows.deps.json",

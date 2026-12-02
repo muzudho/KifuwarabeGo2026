@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\KifuwarabeGo2026.FormalAdapter.Gtp\KifuwarabeGo2026.FormalAdapter.Gtp.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.FormalAdapter.Gtp.PlayerEngine\KifuwarabeGo2026.FormalAdapter.Gtp.PlayerEngine.csproj" />
-    <ProjectReference Include="..\KifuwarabeGo2026.FormalAdapter.Cgos\KifuwarabeGo2026.FormalAdapter.Cgos.csproj" />
+    <ProjectReference Include="..\OasisGo.Connectors.Cgos.Protocol\OasisGo.Connectors.Cgos.Protocol.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.FormalAdapter.Sgf\KifuwarabeGo2026.FormalAdapter.Sgf.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.Reference.PlayerEngine.Go.GtpExtensions\KifuwarabeGo2026.Reference.PlayerEngine.Go.GtpExtensions.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.GameOasis.Gui\KifuwarabeGo2026.GameOasis.Gui.csproj" />
@@ -16,9 +16,10 @@
     <ProjectReference Include="..\KifuwarabeGo2026.Reference.PlayerEngine\KifuwarabeGo2026.Reference.PlayerEngine.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp\KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host\KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host.csproj" ReferenceOutputAssembly="false" />
-    <ProjectReference Include="..\KifuwarabeGo2026.Reference.Communication.Cgos.Host\KifuwarabeGo2026.Reference.Communication.Cgos.Host.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\OasisGo.Connectors.Cgos.Host\OasisGo.Connectors.Cgos.Host.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\Conformance\FormalAdapters\v1\**\*" Link="Vectors\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+<ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" /></ItemGroup>
 </Project>

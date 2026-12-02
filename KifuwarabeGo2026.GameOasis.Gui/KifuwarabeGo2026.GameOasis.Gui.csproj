@@ -15,7 +15,7 @@
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.*" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\KifuwarabeGo2026.FormalAdapter.Cgos\KifuwarabeGo2026.FormalAdapter.Cgos.csproj" />
+    <ProjectReference Include="..\OasisGo.Connectors.Cgos.Protocol\OasisGo.Connectors.Cgos.Protocol.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.FormalAdapter.Gtp\KifuwarabeGo2026.FormalAdapter.Gtp.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.FormalAdapter.Sgf\KifuwarabeGo2026.FormalAdapter.Sgf.csproj" />
     <ProjectReference Include="..\KifuwarabeGo2026.StationeryUI\KifuwarabeGo2026.StationeryUI.csproj" />
@@ -68,4 +68,7 @@
     <Folder Include="Presentation\Shared\SeekButtonStrip\" />
     <Folder Include="Presentation\Shared\RandomSeedRow\" />
   </ItemGroup>
+<ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj" /></ItemGroup>
+<ItemGroup><ProjectReference Include="../OasisShogi.Connectors.Csa.Gui/OasisShogi.Connectors.Csa.Gui.csproj" /></ItemGroup>
+<ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" /></ItemGroup>
 </Project>

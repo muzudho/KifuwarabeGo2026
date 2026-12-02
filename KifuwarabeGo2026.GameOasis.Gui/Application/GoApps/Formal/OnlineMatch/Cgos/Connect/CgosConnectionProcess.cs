@@ -2,8 +2,8 @@ namespace KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.C
 
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.ConnectionTarget;
-using KifuwarabeGo2026.FormalAdapter.Cgos.Observability;
-using KifuwarabeGo2026.FormalAdapter.Cgos.Compatibility;
+using OasisGo.Connectors.Cgos.Protocol.Observability;
+using OasisGo.Connectors.Cgos.Protocol.Compatibility;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -931,7 +931,7 @@ public sealed class CgosConnectionProcess : IDisposable
         }
 
         throw new FileNotFoundException(
-            "CGOS communication executable is incomplete. Build KifuwarabeGo2026.Reference.Communication.Cgos.Host first. Missing: " +
+            "CGOS communication executable is incomplete. Build OasisGo.Connectors.Cgos.Host first. Missing: " +
             string.Join(", ", missingPaths.Select(Path.GetFileName)),
             missingPaths[0]);
     }
@@ -983,7 +983,7 @@ public sealed class CgosConnectionProcess : IDisposable
 #endif
         return Path.Combine(
             repositoryRoot,
-            "KifuwarabeGo2026.Reference.Communication.Cgos.Host",
+            "OasisGo.Connectors.Cgos.Host",
             "bin",
             buildConfiguration,
             "net8.0",

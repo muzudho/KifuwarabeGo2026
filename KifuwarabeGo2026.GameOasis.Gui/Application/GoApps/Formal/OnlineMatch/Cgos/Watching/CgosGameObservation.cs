@@ -2,9 +2,9 @@ namespace KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.C
 
 using KifuwarabeGo2026.GameOasis.Gui.Application.Local.Playing;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
-using KifuwarabeGo2026.FormalAdapter.Cgos.Observability;
-using KifuwarabeGo2026.FormalAdapter.Cgos.Go;
-using KifuwarabeGo2026.FormalAdapter.Cgos.Compatibility;
+using OasisGo.Connectors.Cgos.Protocol.Observability;
+using OasisGo.Connectors.Cgos.Protocol.Go;
+using OasisGo.Connectors.Cgos.Protocol.Compatibility;
 using System;
 using System.Collections.Generic;
 using System.Globalization;

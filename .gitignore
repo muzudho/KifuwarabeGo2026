@@ -373,3 +373,6 @@ FodyWeavers.xsd
 
 # The initial StationeryUI feed is shipped until NuGet.org publication.
 !/LocalPackages/StationeryUI/*.nupkg
+
+# Personal connector settings and temporary credentials
+*.local.json

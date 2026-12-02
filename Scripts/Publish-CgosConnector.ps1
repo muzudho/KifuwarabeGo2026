@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param([switch] $IncludeAllInOne)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -18,7 +18,7 @@ function Archive-Package([string] $Source, [string] $Name) {
     [System.IO.File]::WriteAllText($archive + '.sha256', "$hash  $Name`n")
 }
 $connector = Join-Path $output 'CGOS-Connector'
-Publish-Project 'KifuwarabeGo2026.Reference.Communication.Cgos.Host/KifuwarabeGo2026.Reference.Communication.Cgos.Host.csproj' $connector
+Publish-Project 'OasisGo.Connectors.Cgos.Host/OasisGo.Connectors.Cgos.Host.csproj' $connector
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $connector 'connector.json') | ConvertFrom-Json
 if ($manifest.version -ne $version -or -not (Test-Path -LiteralPath (Join-Path $connector $manifest.executable))) { throw 'Connector package is incomplete' }
 Archive-Package $connector "CGOS-Connector-v$version-win-x64.zip"

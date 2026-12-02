@@ -10,7 +10,7 @@ using KifuwarabeGo2026.Reference.PlayerEngine.Go.GtpExtensions.Engines;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
 
 /// <summary>CGOS 接続・管理・編集画面の状態を保持します。</summary>
-public sealed partial class GoAppSession
+public sealed partial class GoAppSession : OasisGo.Connectors.Cgos.Gui.ICgosScreenState
 {
     public const int CgosConnectionSelectionPageSize = 5;
     public const int CgosAdminPlayerSelectionPageSize = 6;

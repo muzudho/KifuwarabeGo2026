@@ -36,8 +36,8 @@ using KifuwarabeGo2026.Reference.PlayRoomGui.Go;
 using KifuwarabeGo2026.Reference.PlayRoomGui.Go.MonoGame;
 using KifuwarabeGo2026.Reference.PlayerEngine;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
-using KifuwarabeGo2026.FormalAdapter.Cgos.Observability;
-using KifuwarabeGo2026.FormalAdapter.Cgos.Protocol;
+using OasisGo.Connectors.Cgos.Protocol.Observability;
+using OasisGo.Connectors.Cgos.Protocol.Protocol;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using System;
@@ -62,10 +62,11 @@ internal static class PortabilityChecks
     public static void Run()
     {
         EngineRegistrationChecks.Run();
+        ConnectorModuleChecks.Run();
         var coreAssembly = typeof(Game1).Assembly;
         var gtpExtensionsAssembly = typeof(GtpExtensionsAssembly).Assembly;
         var gtpFormalAdapterAssembly = typeof(IGtpCommandSession).Assembly;
-        var cgosFormalAdapterAssembly = typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Protocol.CgosServerMessage).Assembly;
+        var cgosFormalAdapterAssembly = typeof(OasisGo.Connectors.Cgos.Protocol.Protocol.CgosServerMessage).Assembly;
         var sgfFormalAdapterAssembly = typeof(KifuwarabeGo2026.FormalAdapter.Sgf.Document.SgfDocument).Assembly;
         var gtpCommunicationAssembly = typeof(KifuwarabeGtpPlayerProtocol).Assembly;
         var goMatchAssembly = typeof(MatchSession).Assembly;
@@ -81,15 +82,15 @@ internal static class PortabilityChecks
         Require(gtpFormalAdapterAssembly.GetName().Name == "KifuwarabeGo2026.FormalAdapter.Gtp" &&
                 typeof(KifuwarabeGo2026.FormalAdapter.Gtp.Go.GtpCoordinate).Assembly == gtpFormalAdapterAssembly,
             "GTP protocol primitives and Go coordinate conversion must be owned by FormalAdapter.Gtp.");
-        Require(typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Protocol.CgosServerMessageParser).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Protocol.CgosClientCommandFormatter).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Client.CgosNetworkSession).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.PlayerEngine.CgosPlayerStateMachine).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.GameMasterEngine.CgosAdminStateMachine).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Observability.CgosNotificationJsonLines).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Go.CgosGoEventProjector).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Compatibility.CgosLegacyLogNotificationAdapter).Assembly == cgosFormalAdapterAssembly &&
-                typeof(KifuwarabeGo2026.FormalAdapter.Cgos.Compatibility.CgosLegacyRuntimeLogAdapter).Assembly == cgosFormalAdapterAssembly,
+        Require(typeof(OasisGo.Connectors.Cgos.Protocol.Protocol.CgosServerMessageParser).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.Protocol.CgosClientCommandFormatter).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.Client.CgosNetworkSession).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.PlayerEngine.CgosPlayerStateMachine).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.GameMasterEngine.CgosAdminStateMachine).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.Observability.CgosNotificationJsonLines).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.Go.CgosGoEventProjector).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.Compatibility.CgosLegacyLogNotificationAdapter).Assembly == cgosFormalAdapterAssembly &&
+                typeof(OasisGo.Connectors.Cgos.Protocol.Compatibility.CgosLegacyRuntimeLogAdapter).Assembly == cgosFormalAdapterAssembly,
             "CGOS protocol, sessions, state machines, notifications, Go projection, and legacy compatibility must be owned by FormalAdapter.Cgos.");
         VerifyCgosStructuredObservation();
         Require(typeof(KifuwarabeGo2026.FormalAdapter.Sgf.Go.SgfCoordinate).Assembly == sgfFormalAdapterAssembly &&
@@ -428,9 +429,9 @@ internal static class PortabilityChecks
         Require(typeof(EntryCatalog).Assembly == applicationAssembly &&
                 typeof(ClientIdentityCatalog).Assembly == applicationAssembly,
             "Persistent entry and client identity catalog use cases must be owned by GameOasis.Application.");
-        Require(typeof(CgosConnectionCatalog).Assembly == applicationAssembly &&
-                typeof(CgosConnectionProfile).Assembly == applicationAssembly,
-            "Persistent CGOS connection profiles and catalog use cases must be owned by GameOasis.Application.");
+        Require(typeof(CgosConnectionCatalog).Assembly == typeof(CgosConnectionProfile).Assembly &&
+                typeof(CgosConnectionProfile).Assembly.GetName().Name == "OasisGo.Connectors.Cgos.Application",
+            "CGOS connection profiles and catalog use cases must be owned by the OasisGo connector module.");
         Require(typeof(PlaySpaceConfigurationCatalog).Assembly == applicationAssembly &&
                 typeof(PlaySpaceConfigurationProfile).Assembly == applicationAssembly,
             "Named play-space configuration catalog use cases must be owned by GameOasis.Application.");
@@ -807,16 +808,16 @@ internal static class PortabilityChecks
     private static void VerifyCgosWifiCheck()
     {
         const string tournament = "Tournament Wi-Fi";
-        var connected = new KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect.WifiConnectionSnapshot(
-            KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect.WifiConnectionKind.Connected,
+        var connected = new OasisGo.Connectors.Cgos.Application.WifiConnectionSnapshot(
+            OasisGo.Connectors.Cgos.Application.WifiConnectionKind.Connected,
             tournament);
         Require(connected.AllowsConnection(tournament) && !connected.AllowsConnection("Web Wi-Fi") &&
                 !connected.AllowsConnection("tournament Wi-Fi"),
             "CGOS must require an exact SSID match when configured.");
         foreach (var kind in new[] {
-            KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect.WifiConnectionKind.Disconnected,
-            KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect.WifiConnectionKind.Multiple,
-            KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect.WifiConnectionKind.Unavailable })
+            OasisGo.Connectors.Cgos.Application.WifiConnectionKind.Disconnected,
+            OasisGo.Connectors.Cgos.Application.WifiConnectionKind.Multiple,
+            OasisGo.Connectors.Cgos.Application.WifiConnectionKind.Unavailable })
         {
             var uncertain = connected with { Kind = kind };
             Require(!uncertain.AllowsConnection(tournament) && uncertain.AllowsConnection(""),

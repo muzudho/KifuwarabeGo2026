@@ -7,7 +7,7 @@ using KifuwarabeGo2026.GameOasis.Gui.Presentation.BoardLens;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.Board;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.GtpEngine;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.MoveTrendChart;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.OnlineMatch.Cgos.Login;
+using OasisGo.Connectors.Cgos.Gui;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.OnlineMatch.Cgos.Watch;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.PopupTrendChart;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.PopupTrendChart.MoveCommentPanel;
@@ -55,9 +55,17 @@ internal static class GoPresentationFactory
         var cgosWatchingRenderer = new CgosWatchingRenderer(boardRenderer, moveTrendChartRenderer,
             popupTrendChartRenderer, boardRenderer.DrawBoardRenAnalysis);
         var gtpEngineRenderer = new GtpEngineRenderer(graphicsDevice, canvas.SpriteBatch, canvas.Font, textRasterizer);
-        var cgosLoginRenderer = new CgosLoginRenderer(gtpEngineRenderer,
-            (session, mousePoint) => EditEntryProfile.Default.Draw(
-                stationery, session, mousePoint, HeadUpDisplayComponent.Default.StickyNoteScreen));
+        var cgosLoginRenderer = new CgosLoginRenderer(new CgosSharedUi(
+            (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.SelectEntry.SelectEntryPresenter.Default.Draw(draw, (GoAppSession)state, mouse),
+            (draw, state, mouse) => EditEntryProfile.Default.Draw(draw, (GoAppSession)state, mouse, HeadUpDisplayComponent.Default.StickyNoteScreen),
+            (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.EntryProfiles.EntryProfilesPresenter.Default.DrawPanels(draw, (GoAppSession)state, mouse),
+            (draw, state, mouse) => gtpEngineRenderer.Draw(draw, (GoAppSession)state, mouse),
+            (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.CatalogOrder.CatalogOrderPresenter.Default.Draw(draw, state.CgosConnectionOrderEditor,
+                "CGOS CONNECTIONS", mouse, profile => profile.DisplayName, profile => $"{profile.Host}:{profile.Port}  {profile.Event} {profile.Round}".Trim()),
+            (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.RandomSeedRow.RandomSeedRowComponent.Cgos.DrawCgos(draw, mouse,
+                state.SupportsCgosRandomSeed(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.Black), state.GetCgosRandomSeedText(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.Black), !state.IsCgosBlackConnectionRunning,
+                state.IsCgosPlayer2InputEnabled && state.SupportsCgosRandomSeed(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.White), state.GetCgosRandomSeedText(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.White), !state.IsCgosWhiteConnectionRunning)));
+
         var titleScreenRenderer = new TitleScreenRenderer(canvas.DrawEllipseWire, canvas.DrawCircumscribedCircleArc);
         var presentation = new GoPresentationRenderer(stationery, boardRenderer,
             moveTrendChartRenderer, popupTrendChartRenderer, cgosWatchingRenderer,
