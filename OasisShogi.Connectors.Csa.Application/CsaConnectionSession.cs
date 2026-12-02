@@ -115,6 +115,7 @@ public sealed class CsaConnectionSession
 public sealed record CsaRunConfiguration(string Host, int Port, string Username, string Password, string Engine,
     string EngineArguments, string? EngineWorkingDirectory, Dictionary<string, string> EngineOptions, int ConnectTimeoutSeconds, int ResponseTimeoutSeconds)
 {
+    public string RecordDirectory { get; init; } = Path.Combine(KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.ModuleRoot("OasisShogi", "CsaConnector"), "Records");
     [System.Text.Json.Serialization.JsonIgnore]
     public bool RequiresLaunchSettings => EngineArguments.Length > 0 || EngineOptions.Count > 0 ||
         (!string.IsNullOrEmpty(EngineWorkingDirectory) && !string.Equals(Path.GetFullPath(EngineWorkingDirectory), Path.GetDirectoryName(Path.GetFullPath(Engine)), StringComparison.OrdinalIgnoreCase));

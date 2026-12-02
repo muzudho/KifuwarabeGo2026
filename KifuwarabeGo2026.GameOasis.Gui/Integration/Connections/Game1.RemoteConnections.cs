@@ -59,7 +59,7 @@ public partial class Game1
             if (value.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Object)
             { finished = true; error |= result.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String && code.GetString() == "error"; }
         }
-        var phase = error ? RemoteConnectionPhase.Error : finished ? RemoteConnectionPhase.Finished :
+        var phase = error ? RemoteConnectionPhase.Error : running && _csaConnectorProcess.WaitingForNext ? RemoteConnectionPhase.Waiting : finished ? RemoteConnectionPhase.Finished :
             running ? state is null ? RemoteConnectionPhase.Waiting : RemoteConnectionPhase.Playing : RemoteConnectionPhase.Disconnected;
         return new(running, phase, status, moves, state is not null);
     }

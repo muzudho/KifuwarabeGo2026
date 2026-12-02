@@ -49,7 +49,7 @@ public static class CsaConnectorScreens
     public static CsaCommand Hit(Point point, CsaConnectionSession state, bool running, bool deleting) =>
         Visible(state, running, deleting).FirstOrDefault(command => Buttons[command].Bounds.Contains(point));
 
-    public static void Draw(KfwStationeryDrawingTools draw, Point mousePosition, CsaConnectionSession state, bool running, string status, bool deleting, int caret)
+    public static void Draw(KfwStationeryDrawingTools draw, Point mousePosition, CsaConnectionSession state, bool running, string status, bool deleting, int caret, string? recordPath = null)
     {
         var mouse = draw.ToVirtualPoint(mousePosition); draw.Begin(); draw.DrawBackground();
         draw.FillRectangle(new(100, 76, 1720, 932), new Color(21, 25, 32));
@@ -74,9 +74,9 @@ public static class CsaConnectorScreens
             Text("エンジン: " + state.EngineLabel, 370, 492, 1280, 42, .34f);
             Text(state.IdentityLabel, 180, 566, 1100, 48, .4f);
             Text("ログイン名: " + state.LoginLabel + "   パスワード: ********", 180, 636, 1450, 40, .35f);
-            Text(string.IsNullOrEmpty(state.Message) ? status : state.Message, 180, 812, 1470, 80, .36f, new Color(255, 210, 140));
-            Text("CHECK はログイン確認のみ。START MATCH は１対局を開始します。", 180, 916, 1500, 38, .34f);
-            Text("BACK で画面を離れても接続は続きます。STOP またはアプリ終了で切断します。", 180, 962, 1500, 30, .3f);
+            Text(string.IsNullOrEmpty(state.Message) ? status : state.Message + " / " + status, 180, 812, 1470, 80, .36f, new Color(255, 210, 140));
+            Text("CHECK は接続確認。対応コネクターの START MATCH は STOP まで連続対局します。", 180, 916, 1500, 38, .34f);
+            Text(recordPath is null ? "BACK で画面を離れても接続は続きます。STOP またはアプリ終了で切断します。" : "棋譜保存: " + recordPath, 180, 962, 1500, 30, .3f);
         }
         else
         {

@@ -112,11 +112,15 @@ public partial class Game1
                 !capabilities.EnumerateArray().Any(value => value.GetString() == "engine-launch-settings"))
                 throw new InvalidDataException("引数・独自の作業フォルダー・USI オプションを使うには CSA Connector 1.1.0 以降へ更新してください。");
         }
+        using var metadata = JsonDocument.Parse(File.ReadAllText(current.ManifestPath));
+        var continuous = play && metadata.RootElement.TryGetProperty("capabilities", out var supported) &&
+            supported.EnumerateArray().Any(value => value.GetString() == "continuous-play");
         CleanupCsaRunConfiguration();
         _csaRunConfiguration = settings.SaveTemporary(CsaSessionDirectory);
         try
         {
-            state.Message = ""; _csaConnectorProcess.Start(current, _csaRunConfiguration, play ? "play" : "check");
+            state.Message = play && !continuous ? "単発対局：連続対局には対応版のコネクターへ更新してください。" : "";
+            _csaConnectorProcess.Start(current, _csaRunConfiguration, continuous ? "play-continuous" : play ? "play" : "check");
             _remoteConnections.Started(Csa, new("CSA", "将棋", $"{state.Selected!.DisplayName} ({settings.Host}:{settings.Port})", state.EntryLabel));
         }
         catch { CleanupCsaRunConfiguration(); throw; }
@@ -172,7 +176,7 @@ public partial class Game1
     {
         if (_csaWatching) { CsaLiveBoardScreen.Draw(_presentationServices!.Stationery, mouse, _csaConnectorProcess.State, _csaConnectorProcess.Status); return; }
         if (_csaUi is { } state) CsaConnectorScreens.Draw(_presentationServices!.Stationery, mouse, state,
-            _csaConnectorProcess.IsRunning, _csaConnectorProcess.Status, _csaDeletePending, _csaText.CaretIndex);
+            _csaConnectorProcess.IsRunning, _csaConnectorProcess.Status, _csaDeletePending, _csaText.CaretIndex, _csaConnectorProcess.LastRecordPath);
     }
     private static bool CsaUiError(Exception error) => error is InvalidDataException or IOException or UnauthorizedAccessException or
         InvalidOperationException or ArgumentException or FormatException or JsonException;

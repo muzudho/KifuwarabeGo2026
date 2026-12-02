@@ -12,6 +12,12 @@ public sealed class CsaConnectorProcess : IDisposable
     private readonly object _sync = new();
     private string _status = "READY";
     private JsonElement? _state;
+    private bool _waitingForNext;
+    private int _completedGames;
+    private string? _lastRecordPath;
+    public bool WaitingForNext { get { lock (_sync) return _waitingForNext; } }
+    public int CompletedGames { get { lock (_sync) return _completedGames; } }
+    public string? LastRecordPath { get { lock (_sync) return _lastRecordPath; } }
     public bool IsRunning => _worker is { IsCompleted: false };
     public string Status { get { lock (_sync) return _status; } }
     public JsonElement? State { get { lock (_sync) return _state; } }
@@ -22,12 +28,12 @@ public sealed class CsaConnectorProcess : IDisposable
         if (IsRunning) throw new InvalidOperationException("CSA connector is already running.");
         if (registration.Protocol != "CSA" || registration.Transport != "game-oasis.csa-stdio.v1" ||
             string.IsNullOrWhiteSpace(registration.ExecutablePath)) throw new InvalidDataException("Unsupported CSA connector.");
-        if (mode is not ("check" or "play")) throw new ArgumentException("Unknown connector mode.");
+        if (mode is not ("check" or "play" or "play-continuous")) throw new ArgumentException("Unknown connector mode.");
         configPath = Path.GetFullPath(configPath);
         if (!File.Exists(configPath) || !configPath.EndsWith(".local.json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Select an existing *.local.json configuration.");
         _stop?.Dispose(); _stop = new CancellationTokenSource();
-        lock (_sync) { _state = null; _status = "STARTING"; }
+        lock (_sync) { _state = null; _status = "STARTING"; _waitingForNext = false; _completedGames = 0; _lastRecordPath = null; }
         var token = _stop.Token;
         _worker = Task.Run(() => Run(registration, configPath, mode, token));
     }
@@ -72,11 +78,23 @@ public sealed class CsaConnectorProcess : IDisposable
                     throw new InvalidDataException("Connector identity or protocol version changed.");
                 var kind = root.GetProperty("kind").GetString();
                 var data = root.GetProperty("data");
-                if (kind == "status") SetStatus(data.GetProperty("message").GetString() ?? "");
+                if (kind == "status")
+                {
+                    var message = data.GetProperty("message").GetString() ?? "";
+                    SetStatus(WaitingForNext ? $"{CompletedGames} 局終了・次局待ち: " + message : message);
+                }
                 else if (kind == "state")
                 {
-                    lock (_sync) { _state = data.Clone(); _status = "PLAYING: " + data.GetProperty("moveNumber").GetInt32() + " moves"; }
+                    lock (_sync) { _waitingForNext = false; _state = data.Clone(); _status = "PLAYING: " + data.GetProperty("moveNumber").GetInt32() + " moves"; }
                 }
+                else if (kind == "waiting")
+                {
+                    lock (_sync) { _waitingForNext = true; _completedGames = data.GetProperty("completedGames").GetInt32(); _status = $"{_completedGames} 局終了・次局待ち"; }
+                }
+                else if (kind == "gameCompleted")
+                { lock (_sync) { _completedGames = data.GetProperty("gameNumber").GetInt32(); } }
+                else if (kind == "recordSaved")
+                { lock (_sync) { _lastRecordPath = data.GetProperty("path").GetString(); } }
                 else if (kind == "error") throw new InvalidDataException("Connector rejected request: " + data.GetProperty("code").GetString());
                 else if (kind == "completed")
                 {
@@ -94,6 +112,7 @@ public sealed class CsaConnectorProcess : IDisposable
         { SetStatus("ERROR: " + error.Message); }
         finally
         {
+            lock (_sync) _waitingForNext = false;
             if (started)
             {
                 try
