@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repository
-$version = '1.0.0'
+$version = '1.1.0'
 $output = Join-Path $repository ('out/cgos-connector-v' + $version + '-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $output | Out-Null
 function Publish-Project([string] $Project, [string] $Destination) {
