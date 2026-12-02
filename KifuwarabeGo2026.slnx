@@ -72,4 +72,5 @@
   <Project Path="OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj" />
   <Project Path="OasisShogi.Connectors.Csa.Application/OasisShogi.Connectors.Csa.Application.csproj" />
   <Project Path="OasisShogi.Connectors.Csa.Gui/OasisShogi.Connectors.Csa.Gui.csproj" />
+  <Project Path="OasisShogi.Tools.UsiEngineSwitch/OasisShogi.Tools.UsiEngineSwitch.csproj" />
 </Solution>
