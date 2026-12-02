@@ -370,7 +370,7 @@ public sealed class PlayingScene : IDisposable
     {
         var lifecycle = _gameOasisLocalMatchLifecycle;
         if (lifecycle is null || lifecycle.State != LocalMatchGameOasisState.Ready ||
-            lifecycle.IsBusy || lifecycle.Board is not { IsTerminal: false } ||
+            lifecycle.IsBusy || !AreGameOasisComputerBindingsReady || lifecycle.Board is not { IsTerminal: false } ||
             _session.GetPlayerKind(_session.CurrentTurn) != GoPlayerKind.Human)
         {
             return;
@@ -813,12 +813,17 @@ public sealed class PlayingScene : IDisposable
         });
     }
 
+    private bool AreGameOasisComputerBindingsReady => _gameOasisComputerBridges.Values.All(bridge =>
+        bridge is { State: GameOasisPlayerParticipationState.Ready, LastError: null, IsBusy: false });
+
     private void RequestComputerMoveIfReady()
     {
         var currentTurn = _session.CurrentTurn;
         if (_session.IsGameOasisProjectedLocalGame)
         {
-            if (!_gameOasisCloseRequested &&
+            // All bindings must observe the initial position before the first action is applied.
+            // Otherwise a later binding can miss an opponent's move while it is synchronizing.
+            if (!_gameOasisCloseRequested && AreGameOasisComputerBindingsReady &&
                 _session.CurrentMode.Kind == GoAppModeKind.Playing &&
                 _session.GetPlayerKind(currentTurn) == GoPlayerKind.Computer &&
                 _gameOasisComputerBridges.TryGetValue(currentTurn, out var bridge) &&

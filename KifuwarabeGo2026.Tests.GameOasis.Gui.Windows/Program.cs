@@ -360,7 +360,8 @@ internal static class Program
                 session.BlackStoneCount >= 1 &&
                 session.WhiteStoneCount >= 1 &&
                 placedStoneSoundCount >= 2,
-            "The bundled computer turns did not return through two Protocol P participants, Protocol S, and the Protocol G board projection.");
+            "The bundled computer turns did not return through two Protocol P participants, Protocol S, and the Protocol G board projection. " +
+            $"error={session.EngineErrorMessage}; projected={session.IsGameOasisProjectedLocalGame}; matchBacked={session.IsMatchBackedLocalGame}; black={session.BlackStoneCount}; white={session.WhiteStoneCount}; sounds={placedStoneSoundCount}");
         scene.CloseGameOasisLocalMatchIfNeeded();
         Require(SpinWait.SpinUntil(() =>
             {
