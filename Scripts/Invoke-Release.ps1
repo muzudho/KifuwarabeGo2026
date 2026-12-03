@@ -6,6 +6,7 @@ param(
 
     [string] $ReleaseNotes,
     [string] $BuildArtifactsPath,
+    [ValidateRange(1,64)][int] $BuildMaxCpuCount = 1,
 
     [switch] $Publish,
     [switch] $Draft,
@@ -35,6 +36,9 @@ function Invoke-CheckedCommand {
         if ($separator -gt 0) {
             $Arguments = @($Arguments[0..($separator - 1)]) + $isolatedArguments + @($Arguments[$separator..($Arguments.Length - 1)])
         } else { $Arguments = $Arguments + $isolatedArguments }
+    }
+    if ($Command -eq 'dotnet' -and $Arguments[0] -in @('build', 'publish')) {
+        $Arguments = $Arguments + @("-maxcpucount:$BuildMaxCpuCount", '-nodeReuse:false')
     }
     & $Command @Arguments
     if ($LASTEXITCODE -ne 0) {
