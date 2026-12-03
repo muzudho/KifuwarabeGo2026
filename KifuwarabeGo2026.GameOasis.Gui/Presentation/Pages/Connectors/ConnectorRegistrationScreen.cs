@@ -20,7 +20,7 @@ public sealed class ConnectorRegistrationScreen
     public Button Next { get; } = new(new Rectangle(380, 590, 180, 54), "NEXT", .35f);
     public static Rectangle Row(int index) => new(180, 330 + index * 80, 1200, 74);
     public void Draw(KfwStationeryDrawingTools drawing, Point mousePosition,
-        IReadOnlyList<ConnectorRegistration> registrations, int selectedIndex, bool running, string message)
+        IReadOnlyList<ConnectorRegistration> registrations, int selectedIndex, bool running, string message, bool updating = false)
     {
         var mouse = drawing.ToVirtualPoint(mousePosition);
         drawing.Begin(); drawing.DrawBackground();
@@ -39,16 +39,16 @@ public sealed class ConnectorRegistrationScreen
                 new Rectangle(row.X + 18, row.Y + 42, row.Width - 36, 25), new Color(180, 195, 195), .27f);
         }
         if (registrations.Count == 0) drawing.DrawDynamicText("登録済みコネクターはありません。", new Rectangle(210, 355, 1100, 50), Color.White, .45f);
-        if (registrations.Count > 0 && !running)
+        if (registrations.Count > 0 && !running && !updating)
         {
             Remove.Draw(mouse, drawing);
             if (KifuwarabeGo2026.GameOasis.Storage.ConnectorPackageUpdater.Supports(registrations[Math.Clamp(selectedIndex, 0, registrations.Count - 1)].Id)) Update.Draw(mouse, drawing);
         }
-        if (running) drawing.DrawDynamicText("接続中／更新中：変更できません", new Rectangle(1390, 420, 340, 100), new Color(255, 190, 92), .35f);
+        if (running || updating) drawing.DrawDynamicText(updating ? "コネクター更新中" : "選択中のコネクターは接続中", new Rectangle(1390, 420, 340, 100), new Color(255, 190, 92), .35f);
         if (page > 0) Previous.Draw(mouse, drawing);
         if ((page + 1) * 3 < registrations.Count) Next.Draw(mouse, drawing);
-        if (!running) Browse.Draw(mouse, drawing);
-        if (!running && !registrations.Any(item => item.Protocol == "CGOS")) Add.Draw(mouse, drawing);
+        if (!updating) Browse.Draw(mouse, drawing);
+        if (!updating && !registrations.Any(item => item.Protocol == "CGOS")) Add.Draw(mouse, drawing);
         drawing.DrawDynamicText("REGISTER EXE：解凍したフォルダーの.exeを選択します。同じ場所のconnector.jsonを読み込みます。",
             new Rectangle(180, 800, 1520, 60), new Color(180, 195, 195), .36f);
         drawing.DrawDynamicText("バージョン更新：GitHub の安定版を取得して登録先を切替。接続設定と元の配布フォルダーは残します。",

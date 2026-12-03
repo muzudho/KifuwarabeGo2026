@@ -62,6 +62,7 @@ internal static class PortabilityChecks
     public static void Run()
     {
         EngineRegistrationChecks.Run();
+        ConnectorBusyChecks.Run().GetAwaiter().GetResult();
         ConnectorModuleChecks.Run();
         RemoteSessionChecks.Run().GetAwaiter().GetResult();
         ConnectorUpdateChecks.Run().GetAwaiter().GetResult();

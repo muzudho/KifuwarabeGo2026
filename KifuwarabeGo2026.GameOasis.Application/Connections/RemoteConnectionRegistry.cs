@@ -15,6 +15,8 @@ public sealed class RemoteConnectionRegistry : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!_slots.TryAdd(id, new(activity, stop, dispose))) throw new ArgumentException("Duplicate connection ID.");
     }
+    public bool IsBusy(string id) => _slots.TryGetValue(id,out var slot) &&
+        (slot.StopTask is { IsCompleted: false } || slot.Activity().IsRunning);
     public bool CanStart(string id) => !_disposed && _slots.TryGetValue(id, out var slot) && slot.StopTask is not { IsCompleted: false } && !slot.Activity().IsRunning;
     public string Started(string id, RemoteConnectionInfo info)
     {

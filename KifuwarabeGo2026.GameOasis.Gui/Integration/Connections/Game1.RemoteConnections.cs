@@ -27,6 +27,8 @@ public partial class Game1
 
     private void InitializeRemoteConnections()
     {
+        foreach (var slot in new[] { CgosPrimary, CgosPractice, CgosAdmin })
+            ConnectorConnections.Bind(KifuwarabeGo2026.GameOasis.Application.Catalogs.ConnectorRegistrationCatalog.CgosId,slot);
         _remoteConnections.Register(CgosPrimary, () => CgosActivity(_cgosBlackConnectionProcess, false),
             () => StopCgosPlayerConnectionProcessAsync(GoStone.Black, _cgosBlackConnectionProcess), _cgosBlackConnectionProcess.Dispose);
         _remoteConnections.Register(CgosPractice, () => CgosActivity(_cgosWhiteConnectionProcess, true),

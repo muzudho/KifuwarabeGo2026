@@ -15,7 +15,7 @@ public partial class Game1
     private string _connectorUpdateId = "";
     private void StartConnectorUpdate(ConnectorRegistration selected)
     {
-        if (_connectorUpdate is not null || IsAnyCgosConnectionRunning) return;
+        if (_connectorUpdate is not null || IsConnectorBusy(selected.Id)) return;
         _connectorUpdateId = selected.Id;
         _connectorRegistrationMessage = selected.DisplayName + " の更新を確認・ダウンロードしています…";
         _connectorUpdate = Task.Run(async () =>
@@ -33,7 +33,7 @@ public partial class Game1
         {
             var installed = task.GetAwaiter().GetResult();
             if (installed is null) _connectorRegistrationMessage = "最新バージョンです。";
-            else if (IsAnyCgosConnectionRunning || !_lobbyGuiController.Connectors!.Registrations.Any(item => item.Id == _connectorUpdateId))
+            else if (IsConnectorBusy(_connectorUpdateId) || !_lobbyGuiController.Connectors!.Registrations.Any(item => item.Id == _connectorUpdateId))
                 _connectorRegistrationMessage = "接続状態・登録が変更されたため切替を中止しました。接続を終了して再試行してください。";
             else
             {

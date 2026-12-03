@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using global::GameOasis.Shared.Gui.Connectors;
 using KifuwarabeGo2026.GameOasis.Application.Connections;
+using KifuwarabeGo2026.GameOasis.Application.Catalogs;
 using KifuwarabeGo2026.GameOasis.Application.Profiles;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
@@ -16,7 +17,16 @@ public partial class Game1
     private readonly Dictionary<string,string> _connectorModuleErrors = new(StringComparer.Ordinal);
     private IConnectorGuiModule? ActiveConnectorModule => _connectorModules.Values.FirstOrDefault(module=>module.IsOpen);
     private bool IsConnectorModuleOpen => ActiveConnectorModule is not null;
-    private bool IsConnectorModuleRunning => _connectorModules.Values.Any(module=>module.IsRunning);
+    private ConnectorConnectionState? _connectorConnectionState;
+    private ConnectorConnectionState ConnectorConnections => _connectorConnectionState ??= new(_remoteConnections);
+    private bool IsSelectedConnectorBusy => _lobbyGuiController.Connectors?.Registrations.ElementAtOrDefault(_connectorSelectedIndex) is { } selected && IsConnectorBusy(selected.Id);
+    private bool IsConnectorBusy(string id)
+    {
+        // The bundled provider owns primary/practice/admin slots for the current CGOS registration.
+        var owner = _lobbyGuiController.Connectors?.Cgos?.Id == id ? ConnectorRegistrationCatalog.CgosId : id;
+        return ConnectorConnections.IsBusy(owner) || (_connectorModules.TryGetValue(id,out var module) && module.IsRunning);
+    }
+
 
     private void LoadConnectorGuiModules()
     {
@@ -47,10 +57,14 @@ public partial class Game1
         },
         OpenServerSelector=OpenGameServerSelector, ReturnToLobby=ReturnToLobbyWithConnections,
         ShowMessage=(message,title)=>ShowMessage(message,title), Log=(message,detail)=>GuiOperationLog.User(message,detail),
-        RegisterConnection=(id,activity,stop,dispose)=>_remoteConnections.Register(id,()=>
+        RegisterConnection=(id,activity,stop,dispose)=>
         {
-            var state=activity();return new RemoteConnectionActivity(state.IsRunning,Enum.TryParse<RemoteConnectionPhase>(state.Phase,out var phase)?phase:RemoteConnectionPhase.Error,state.Status,state.MoveNumber,state.CanWatch);
-        },stop,dispose),
+            _remoteConnections.Register(id,()=>
+            {
+                var state=activity();return new RemoteConnectionActivity(state.IsRunning,Enum.TryParse<RemoteConnectionPhase>(state.Phase,out var phase)?phase:RemoteConnectionPhase.Error,state.Status,state.MoveNumber,state.CanWatch);
+            },stop,dispose);
+            ConnectorConnections.Bind(registrationId,id);
+        },
         CanStart=_remoteConnections.CanStart,
         Started=(id,info)=>{_remoteConnections.Started(id,new(info.Connector,info.Game,info.Destination,info.Entry));}
     };
