@@ -115,8 +115,8 @@ public sealed partial class GoAppSession
     {
         if (index < 0 || index >= _gtpEngineProfiles.Count)
             throw new ArgumentOutOfRangeException(nameof(index), index, "GTP engine index is out of range.");
-        if (EngineSelectionPurpose is GtpEngineSelectionPurpose.AppProvider or GtpEngineSelectionPurpose.Management || CanSelectGtpEngineForCurrentApp(index))
-            GtpEngineDialogSelectionIndex = index;
+        var selector = GetEngineSelector();
+        if (selector.Inspect(index)) GtpEngineDialogSelectionIndex = selector.SelectedIndex;
     }
 
     public void CommitGtpEngineSelectionDialog()
@@ -144,8 +144,9 @@ public sealed partial class GoAppSession
 
     public void MoveGtpEngineSelectionPage(int step)
     {
-        var pageCount = Math.Max(1, (int)Math.Ceiling(_gtpEngineProfiles.Count / (double)GtpEngineSelectionPageSize));
-        GtpEngineSelectionPageIndex = Math.Clamp(GtpEngineSelectionPageIndex + step, 0, pageCount - 1);
+        var selector = GetEngineSelector();
+        selector.MovePage(step);
+        GtpEngineSelectionPageIndex = selector.Page;
     }
 
     public bool CanDeleteSelectedGtpEngine =>

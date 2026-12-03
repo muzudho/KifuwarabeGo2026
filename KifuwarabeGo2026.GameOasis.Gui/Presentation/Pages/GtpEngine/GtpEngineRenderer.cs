@@ -1,3 +1,5 @@
+using GameOasis.Shared.EngineSelector;
+using GameOasis.Shared.Gui.EngineSelector;
 using global::StationeryUI.Platform;
 namespace KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.GtpEngine;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.CatalogOrder;
@@ -205,24 +207,14 @@ public sealed class GtpEngineRenderer
 
     public static int? GetGtpEngineSelectionDialogListItemHit(Point point, GoAppSession session)
     {
-        for (var i = 0; i < GoAppSession.GtpEngineSelectionPageSize; i++)
-        {
-            if (!GtpEngineSelectionDialogListItemBounds(i).Contains(point))
-            {
-                continue;
-            }
-
-            var index = session.GtpEngineSelectionPageIndex * GoAppSession.GtpEngineSelectionPageSize + i;
-            return index < session.GtpEngineProfiles.Count ? index : null;
-        }
-
-        return null;
+        return EngineSelectorScreen.HitItem(point, session.GetEngineSelector());
     }
 
 
     public static bool TryGetGtpEngineSelectionDialogPathCopyText(Point point, GoAppSession session, out string text)
     {
         text = "";
+        if (session.GetEngineSelector().PropertiesPage != 0) return false;
         var selectedIndex = session.GtpEngineDialogSelectionIndex;
         if (selectedIndex < 0 || selectedIndex >= session.GtpEngineProfiles.Count)
         {
@@ -272,63 +264,9 @@ public sealed class GtpEngineRenderer
             return;
         }
 
-        FillRect(new Rectangle(0, 0, _drawingContext.ScreenWidth, _drawingContext.ScreenHeight), new Color(0, 0, 0, 105));
-        FillRect(new Rectangle(GtpEngineSelectionDialogBounds.X + 18, GtpEngineSelectionDialogBounds.Y + 20, GtpEngineSelectionDialogBounds.Width, GtpEngineSelectionDialogBounds.Height), new Color(0, 0, 0, 145));
-        FillRect(GtpEngineSelectionDialogBounds, new Color(19, 24, 31, 248));
-        DrawRect(GtpEngineSelectionDialogBounds, 2, new Color(116, 145, 146));
-
-        var management = session.IsGtpEngineManagement;
-        DrawText(session.IsProtocolNeutralEngineSelection ? "ENGINE PROFILES" : "SELECT ENGINE (GTP)", new Vector2(GtpEngineSelectionDialogBounds.X + 30, GtpEngineSelectionDialogBounds.Y + 24), new Color(244, 238, 218), 0.78f);
-        var closeLabel = session.IsGtpEngineSelectionForAppProvider || management ? "CLOSE" : "CANCEL";
-        DrawButton(GtpEngineSelectionDialogCancelButtonBounds, closeLabel, false, mousePoint, scale: 0.34f);
-        if (!management) DrawButton(GtpEngineSelectionDialogOkButtonBounds, "USE", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.CanCommitGtpEngineSelection, scale: 0.34f);
-
-        DrawText("LIST", new Vector2(GtpEngineSelectionDialogListBounds.X, GtpEngineSelectionDialogListBounds.Y - 34), new Color(180, 195, 195), 0.46f);
-        DrawText("PROPERTIES", new Vector2(GtpEngineSelectionDialogPropertyBounds.X, GtpEngineSelectionDialogPropertyBounds.Y - 34), new Color(180, 195, 195), 0.46f);
-
-        FillRect(GtpEngineSelectionDialogListBounds, new Color(15, 20, 26));
-        DrawRect(GtpEngineSelectionDialogListBounds, 1, new Color(67, 84, 92));
-        if (session.GtpEngineProfiles.Count == 0)
-            DrawFittedText(management ? "NO ENGINE PROFILE - ADD ONE BELOW." : "NO ENGINE PROFILE - Register an engine from TITLE > ENGINE PROFILES.", new Rectangle(GtpEngineSelectionDialogListBounds.X + 20, GtpEngineSelectionDialogListBounds.Center.Y - 24, GtpEngineSelectionDialogListBounds.Width - 40, 48), new Color(255, 211, 138), 0.34f);
-
-        if (session.IsGtpEngineCompatibilityLoading)
-        {
-            DrawGtpEngineSelectionLoadingSkeleton();
-        }
-        else
-        {
-            var startIndex = session.GtpEngineSelectionPageIndex * GoAppSession.GtpEngineSelectionPageSize;
-            for (var i = 0; i < GoAppSession.GtpEngineSelectionPageSize; i++)
-            {
-                var index = startIndex + i;
-                if (index >= session.GtpEngineProfiles.Count)
-                {
-                    break;
-                }
-
-                DrawGtpEngineSelectionListItem(GtpEngineSelectionDialogListItemBounds(i), session, index, mousePoint);
-            }
-        }
-
+        EngineSelectorScreen.Draw(_drawingContext, session.GetEngineSelector(), mousePoint);
         if (!session.IsGtpEngineCompatibilityLoading)
-            DrawGtpEngineSelectionProperties(session, mousePoint);
-        else
-            DrawGtpEngineSelectionPropertiesSkeleton();
-
-        var pageCount = Math.Max(1, (int)Math.Ceiling(session.GtpEngineProfiles.Count / (double)GoAppSession.GtpEngineSelectionPageSize));
-        DrawButton(GtpEngineSelectionDialogPreviousPageButtonBounds, "PREV", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.GtpEngineSelectionPageIndex > 0, scale: 0.42f);
-        DrawText($"PAGE {session.GtpEngineSelectionPageIndex + 1} / {pageCount}", new Vector2(600, 817), new Color(227, 224, 210), 0.42f);
-        DrawButton(GtpEngineSelectionDialogNextPageButtonBounds, "NEXT", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.GtpEngineSelectionPageIndex < pageCount - 1, scale: 0.42f);
-        if (session.EngineSelectionPurpose != GtpEngineSelectionPurpose.PlayerEdit)
-        {
-        DrawButton(GtpEngineSelectionDialogAddButtonBounds, "ADD", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading, scale: 0.42f);
-        DrawButton(GtpEngineSelectionDialogEditButtonBounds, "EDIT", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.GtpEngineProfiles.Count > 0, scale: 0.42f);
-        DrawButton(GtpEngineSelectionDialogDuplicateButtonBounds, "DUPLICATE", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.GtpEngineProfiles.Count > 0, scale: 0.32f);
-        DrawButton(GtpEngineSelectionDialogDeleteButtonBounds, "DELETE", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.CanDeleteSelectedGtpEngine, scale: 0.42f);
-        DrawButton(GtpEngineSelectionDialogOrderButtonBounds, "ORDER", false, mousePoint, enabled: !session.IsGtpEngineCompatibilityLoading && session.GtpEngineProfiles.Count > 1, scale: 0.38f);
-        }
-        if (session.CanOpenLobbyEngineSettings)
-            DrawButton(LobbyEngineSettingsButtonBounds, "MATCH SETTINGS", false, mousePoint, scale: 0.3f);
+            DrawGtpEngineSelectionPathTooltips(session, mousePoint);
         DrawGtpEngineDeleteConfirmation(session, mousePoint);
         CatalogOrderPresenter.Default.Draw(_drawingContext,
             session.GtpEngineOrderEditor,
@@ -339,41 +277,6 @@ public sealed class GtpEngineRenderer
             _ => true);
     }
 
-    private void DrawGtpEngineSelectionLoadingSkeleton()
-    {
-        var phase = (float)(DateTime.UtcNow.TimeOfDay.TotalSeconds * 2.4d);
-        for (var slot = 0; slot < GoAppSession.GtpEngineSelectionPageSize; slot++)
-        {
-            var bounds = GtpEngineSelectionDialogListItemBounds(slot);
-            var highlight = (MathF.Sin(phase - slot * 0.75f) + 1f) * 0.5f;
-            FillRect(bounds, new Color(29, 35, 42));
-            FillRect(new Rectangle(bounds.X + 18, bounds.Y + 13, 210, 18), Color.Lerp(new Color(48, 56, 64), new Color(86, 96, 106), highlight));
-            FillRect(new Rectangle(bounds.X + 18, bounds.Y + 42, 300, 12), Color.Lerp(new Color(39, 46, 53), new Color(72, 81, 90), highlight));
-        }
-
-        var spinnerCenter = new Vector2(GtpEngineSelectionDialogListBounds.Center.X, GtpEngineSelectionDialogListBounds.Center.Y);
-        for (var index = 0; index < 8; index++)
-        {
-            var angle = phase * 4f + MathF.Tau * index / 8f;
-            var opacity = 0.22f + 0.78f * index / 8f;
-            DrawCircle(spinnerCenter + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 28f, 5, new Color(147, 244, 200) * opacity);
-        }
-        DrawText("CHECKING ENGINES...", spinnerCenter + new Vector2(-130, 56), new Color(180, 195, 195), 0.38f);
-    }
-
-    private void DrawGtpEngineSelectionPropertiesSkeleton()
-    {
-        FillRect(GtpEngineSelectionDialogPropertyBounds, new Color(15, 20, 26));
-        DrawRect(GtpEngineSelectionDialogPropertyBounds, 1, new Color(67, 84, 92));
-        for (var row = 0; row < 5; row++)
-        {
-            var y = GtpEngineSelectionDialogPropertyBounds.Y + 20 + row * 68;
-            FillRect(new Rectangle(GtpEngineSelectionDialogPropertyBounds.X + 22, y, 150, 14), new Color(48, 56, 64));
-            FillRect(new Rectangle(GtpEngineSelectionDialogPropertyBounds.X + 190, y, GtpEngineSelectionDialogPropertyBounds.Width - 220, 14), new Color(39, 46, 53));
-        }
-    }
-
-
     private void DrawGtpEngineEditPanel(GoAppSession session, Point mousePoint)
     {
         if (!session.IsGtpEngineEditPanelOpen)
@@ -381,35 +284,48 @@ public sealed class GtpEngineRenderer
             return;
         }
 
-        FillRect(new Rectangle(0, 0, _drawingContext.ScreenWidth, _drawingContext.ScreenHeight), new Color(0, 0, 0, 105));
-        FillRect(new Rectangle(GtpEngineEditPanelBounds.X + 18, GtpEngineEditPanelBounds.Y + 20, GtpEngineEditPanelBounds.Width, GtpEngineEditPanelBounds.Height), new Color(0, 0, 0, 145));
-        FillRect(GtpEngineEditPanelBounds, new Color(19, 24, 31, 248));
-        DrawRect(GtpEngineEditPanelBounds, 2, new Color(116, 145, 146));
+        if (session.IsLobbyEngineSettings)
+        {
+            FillRect(new Rectangle(0, 0, _drawingContext.ScreenWidth, _drawingContext.ScreenHeight), new Color(0, 0, 0, 105));
+            FillRect(new Rectangle(GtpEngineEditPanelBounds.X + 18, GtpEngineEditPanelBounds.Y + 20, GtpEngineEditPanelBounds.Width, GtpEngineEditPanelBounds.Height), new Color(0, 0, 0, 145));
+            FillRect(GtpEngineEditPanelBounds, new Color(19, 24, 31, 248));
+            DrawRect(GtpEngineEditPanelBounds, 2, new Color(116, 145, 146));
 
-        DrawText(session.IsLobbyEngineSettings ? "GO PARTICIPATION SETTINGS" : session.IsGtpEngineAddPanelMode ? "ADD ENGINE" : "EDIT ENGINE", new Vector2(GtpEngineEditPanelBounds.X + 30, GtpEngineEditPanelBounds.Y + 24), new Color(244, 238, 218), 0.78f);
-        DrawButton(GtpEngineEditPanelCloseButtonBounds, "DISCARD", false, mousePoint, enabled: session.IsGtpEngineEditDirty, scale: 0.30f);
-        DrawButton(GtpEngineEditPanelSaveButtonBounds, session.IsGtpEngineEditDirty ? "SAVE & CLOSE" : "CLOSE", false, mousePoint,
-            scale: session.IsGtpEngineEditDirty ? 0.27f : 0.34f);
+            DrawText("GO PARTICIPATION SETTINGS", new Vector2(GtpEngineEditPanelBounds.X + 30, GtpEngineEditPanelBounds.Y + 24), new Color(244, 238, 218), 0.78f);
+            DrawButton(GtpEngineEditPanelCloseButtonBounds, "DISCARD", false, mousePoint, enabled: session.IsGtpEngineEditDirty, scale: 0.30f);
+            DrawButton(GtpEngineEditPanelSaveButtonBounds, session.IsGtpEngineEditDirty ? "SAVE & CLOSE" : "CLOSE", false, mousePoint,
+                scale: session.IsGtpEngineEditDirty ? 0.27f : 0.34f);
+        }
 
         if (!session.IsLobbyEngineSettings)
         {
-        var fields=global::KifuwarabeGo2026.GameOasis.Application.UniversalForms.EngineRegistrationForm.Definition.Fields.ToArray();
-        var form=new global::GameOasis.Shared.UniversalForms.FormDefinition(1,"engine-registration",fields);
-        var activeIndex=session.ActiveGtpEngineEditField is { } activeField ? Array.FindIndex(fields,f=>f.Id==activeField.ToString()) : (int?)null;
-        global::GameOasis.Shared.Gui.UniversalForms.UniversalFormEditor.Draw(_drawingContext,form,
-            i=>session.GetGtpEngineEditFieldText(Enum.Parse<GtpEngineProfileEditField>(fields[i].Id)),
-            i=> {var field=Enum.Parse<GtpEngineProfileEditField>(fields[i].Id);var row=GtpEngineEditPanelFieldRowBounds(field);var box=GtpEngineEditPanelFieldTextBounds(field);return new(new Rectangle(row.X+16,box.Y+7,116,40),box);},
-            new(activeIndex,session.GtpEngineEditCaretIndex,session.GtpEngineEditSelectionStart,session.GtpEngineEditSelectionLength),mousePoint,underline:true,scale:.42f);
-        foreach(var definition in fields)
-        {
-            var field=Enum.Parse<GtpEngineProfileEditField>(definition.Id);var box=GtpEngineEditPanelFieldTextBounds(field);var active=field==session.ActiveGtpEngineEditField;
-            if(GtpEngineEditableTextFields.Contains(field))
+            var form = EngineSelectorForms.Registration;
+            var fields = form.Fields.ToArray();
+            var activeIndex = session.ActiveGtpEngineEditField is { } activeField
+                ? Array.FindIndex(fields, field => field.Id == activeField.ToString()) : (int?)null;
+            EngineSelectorScreen.DrawEditor(_drawingContext, session.IsGtpEngineAddPanelMode ? "ADD ENGINE" : "EDIT ENGINE", form,
+                i => session.GetGtpEngineEditFieldText(Enum.Parse<GtpEngineProfileEditField>(fields[i].Id)),
+                new(activeIndex, session.GtpEngineEditCaretIndex, session.GtpEngineEditSelectionStart, session.GtpEngineEditSelectionLength),
+                mousePoint, session.IsGtpEngineEditDirty);
+            foreach (var definition in fields)
             {
-                DrawTabNavigationHint(GtpEngineEditPanelFieldRowBounds(field),Array.IndexOf(GtpEngineEditableTextFields,field),session.ActiveGtpEngineEditField is { } current ? Array.IndexOf(GtpEngineEditableTextFields,current) : -1,GtpEngineEditableTextFields.Length);
-                DrawEditableTextEditHint(active,box.Contains(mousePoint),box);
+                var field = Enum.Parse<GtpEngineProfileEditField>(definition.Id);
+                var box = GtpEngineEditPanelFieldTextBounds(field);
+                var active = field == session.ActiveGtpEngineEditField;
+                if (GtpEngineEditableTextFields.Contains(field))
+                {
+                    DrawTabNavigationHint(GtpEngineEditPanelFieldRowBounds(field), Array.IndexOf(GtpEngineEditableTextFields, field),
+                        session.ActiveGtpEngineEditField is { } current ? Array.IndexOf(GtpEngineEditableTextFields, current) : -1,
+                        GtpEngineEditableTextFields.Length);
+                    DrawEditableTextEditHint(active, box.Contains(mousePoint), box);
+                }
+                else if (box.Contains(mousePoint) && !active)
+                {
+                    _changeActionBadge.SetAnchorBounds(box);
+                    _changeActionBadge.Show();
+                    _changeActionBadge.Draw(_drawingContext);
+                }
             }
-            else if(box.Contains(mousePoint) && !active) {_changeActionBadge.SetAnchorBounds(box);_changeActionBadge.Show();_changeActionBadge.Draw(_drawingContext);}
-        }
         }
         else DrawText(session.GtpEngineEditDraft.DisplayName, new Vector2(AddPanelControlX, 300), Color.White, 0.5f);
 
@@ -669,88 +585,17 @@ public sealed class GtpEngineRenderer
     }
 
 
-    private void DrawGtpEngineSelectionListItem(Rectangle bounds, GoAppSession session, int index, Point mousePoint)
+    private void DrawGtpEngineSelectionPathTooltips(GoAppSession session, Point mousePoint)
     {
-        var profile = session.GtpEngineProfiles[index];
-        var inspected = index == session.GtpEngineDialogSelectionIndex;
-        // Management has an inspected row (finger + cyan frame), but does not
-        // choose an engine for any play/provider role.
-        var inUse = !session.IsGtpEngineManagement && index == session.SelectedGtpEngineIndex;
-        var compatibility = session.GetGtpEngineAppCompatibility(index);
-        var enabled = compatibility.CanSelect;
-        var rowSelectable = session.IsGtpEngineSelectionForAppProvider || enabled;
-        var hovered = rowSelectable && bounds.Contains(mousePoint);
-        FillRect(bounds, inUse ? new Color(38, 103, 86) : hovered ? new Color(43, 52, 62) : enabled ? new Color(24, 31, 37) : new Color(27, 28, 31));
-        DrawRect(bounds, inspected ? 2 : 1, inspected ? new Color(125, 225, 255) : inUse ? new Color(147, 244, 200) : enabled ? new Color(70, 85, 94) : new Color(75, 63, 65));
-        DrawText($"{index + 1:00}", new Vector2(bounds.X + 14, bounds.Y + 16), inUse ? new Color(177, 255, 215) : new Color(180, 195, 195), 0.4f);
-        if (inspected)
-            DrawSelectionFingerMark(new Vector2(bounds.X - 55, bounds.Center.Y - 13), 1.65f);
-        _drawingContext.DrawEngineIcon(new Vector2(bounds.X + 72, bounds.Y + 22));
-        var nameWidth = inUse ? bounds.Width - 196 : bounds.Width - 106;
-        DrawFittedText(profile.DisplayName, new Rectangle(bounds.X + 86, bounds.Y + 6, nameWidth, 30), enabled ? Color.White : new Color(145, 145, 145), 0.5f);
-        if (inUse)
-            DrawText("IN USE", new Vector2(bounds.Right - 82, bounds.Y + 12), new Color(177, 255, 215), 0.27f);
-        DrawFittedText(compatibility.Message, new Rectangle(bounds.X + 86, bounds.Y + 39, bounds.Width - 106, 24), enabled ? new Color(99, 223, 185) : new Color(255, 145, 151), 0.29f);
-    }
-
-    private void DrawSelectionFingerMark(Vector2 origin, float scale)
-    {
-        var color = new Color(125, 225, 255);
-        var thickness = 2f * scale;
-        var points = new[]
-        {
-            origin + new Vector2(0, 2) * scale,
-            origin + new Vector2(5, 2) * scale,
-            origin + new Vector2(7, -3) * scale,
-            origin + new Vector2(9, -3) * scale,
-            origin + new Vector2(10, 0) * scale,
-            origin + new Vector2(21, 0) * scale,
-            origin + new Vector2(24, 3) * scale,
-            origin + new Vector2(21, 6) * scale,
-            origin + new Vector2(12, 6) * scale,
-            origin + new Vector2(15, 9) * scale,
-            origin + new Vector2(13, 12) * scale,
-            origin + new Vector2(10, 10) * scale,
-            origin + new Vector2(11, 14) * scale,
-            origin + new Vector2(8, 16) * scale,
-            origin + new Vector2(5, 12) * scale,
-            origin + new Vector2(0, 10) * scale,
-            origin + new Vector2(0, 2) * scale,
-        };
-
-        for (var i = 1; i < points.Length; i++)
-            DrawLine(points[i - 1], points[i], thickness, color);
-    }
-
-
-    private void DrawGtpEngineSelectionProperties(GoAppSession session, Point mousePoint)
-    {
-        FillRect(GtpEngineSelectionDialogPropertyBounds, new Color(15, 20, 26));
-        DrawRect(GtpEngineSelectionDialogPropertyBounds, 1, new Color(67, 84, 92));
-
+        if (session.GetEngineSelector().PropertiesPage != 0) return;
         var selectedIndex = session.GtpEngineDialogSelectionIndex;
-        if (selectedIndex < 0 || selectedIndex >= session.GtpEngineProfiles.Count)
-        {
-            DrawText("NO ENGINE", new Vector2(GtpEngineSelectionDialogPropertyBounds.X + 24, GtpEngineSelectionDialogPropertyBounds.Y + 24), Color.White, 0.5f);
-            return;
-        }
+        if (selectedIndex < 0 || selectedIndex >= session.GtpEngineProfiles.Count) return;
 
         var profile = session.GtpEngineProfiles[selectedIndex];
-        var y = GtpEngineSelectionDialogPropertyBounds.Y + 22;
-        DrawGtpEnginePropertyRow(y, "NAME", profile.DisplayName);
         var executablePath = string.IsNullOrWhiteSpace(profile.ExecutablePath) ? "-" : profile.ExecutablePath;
-
-        // ［作業用ディレクトリー］が無ければハイフン表示
         var displayWorkingDirectory = profile.WorkingDirectoryModel.DisplayValue;
-
-        var executablePathRowBounds = GtpEngineSelectionDialogPropertyRowBounds(1);
-        var workingDirectoryRowBounds = GtpEngineSelectionDialogPropertyRowBounds(2);
-
-        DrawPathPropertyRow(executablePathRowBounds, "EXE", executablePath);
-        DrawPathPropertyRow(workingDirectoryRowBounds, "WORKDIR", displayWorkingDirectory);
-        DrawGtpEnginePropertyRow(y + 210, "ARGS", string.IsNullOrWhiteSpace(profile.Arguments) ? "-" : profile.Arguments);
-        if (!session.IsProtocolNeutralEngineSelection)
-            DrawGtpEnginePropertyRow(y + 350, "APP", session.GetGtpEngineAppCompatibility(selectedIndex).Message);
+        var executablePathRowBounds = EngineSelectorScreen.PropertyRow(1);
+        var workingDirectoryRowBounds = EngineSelectorScreen.PropertyRow(2);
 
         // パス用ポップアップは一度に一つだけ表示する。二つのポップアップが重なると、
         // 後から描いた方が別行のホバー判定に見えてしまう。
@@ -790,51 +635,36 @@ public sealed class GtpEngineRenderer
     }
 
 
-    private void DrawGtpEnginePropertyRow(int y, string label, string value)
-    {
-        var bounds = new Rectangle(GtpEngineSelectionDialogPropertyBounds.X + 18, y, GtpEngineSelectionDialogPropertyBounds.Width - 36, 52);
-        DrawDataRowFrame(bounds);
-        DrawUiLabel(UiLabel.InCompactRow(label, bounds));
-        DrawFittedText(value, new Rectangle(bounds.X + 152, bounds.Y + 7, bounds.Width - 168, 38), Color.White, 0.46f);
-    }
-
-
     public static bool GetLobbyEngineSettingsButtonHit(Point point) => LobbyEngineSettingsButtonBounds.Contains(point);
-    private static Rectangle LobbyEngineSettingsButtonBounds => new(950, 874, 280, 44);
+    private static Rectangle LobbyEngineSettingsButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Settings);
 
-    private static Rectangle GtpEngineSelectionDialogBounds => new(230, 126, 1460, 820);
-
-
-    private static Rectangle GtpEngineSelectionDialogListBounds => new(270, 242, 650, 560);
+private static Rectangle GtpEngineSelectionDialogListBounds => new(270, 242, 650, 560);
 
 
-    private static Rectangle GtpEngineSelectionDialogPropertyBounds => new(950, 270, 700, 532);
+private static Rectangle GtpEngineSelectionDialogCancelButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Cancel);
 
 
-    private static Rectangle GtpEngineSelectionDialogCancelButtonBounds => new(1368, 156, 132, 48);
+    private static Rectangle GtpEngineSelectionDialogOkButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Use);
 
 
-    private static Rectangle GtpEngineSelectionDialogOkButtonBounds => new(1518, 156, 132, 48);
+    private static Rectangle GtpEngineSelectionDialogPreviousPageButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Previous);
 
 
-    private static Rectangle GtpEngineSelectionDialogPreviousPageButtonBounds => new(730, 816, 90, 44);
+    private static Rectangle GtpEngineSelectionDialogNextPageButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Next);
 
 
-    private static Rectangle GtpEngineSelectionDialogNextPageButtonBounds => new(830, 816, 90, 44);
+    private static Rectangle GtpEngineSelectionDialogAddButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Add);
 
 
-    private static Rectangle GtpEngineSelectionDialogAddButtonBounds => new(270, 874, 100, 44);
+    private static Rectangle GtpEngineSelectionDialogEditButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Edit);
 
 
-    private static Rectangle GtpEngineSelectionDialogEditButtonBounds => new(380, 874, 100, 44);
+    private static Rectangle GtpEngineSelectionDialogDuplicateButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Duplicate);
 
 
-    private static Rectangle GtpEngineSelectionDialogDuplicateButtonBounds => new(490, 874, 120, 44);
+    private static Rectangle GtpEngineSelectionDialogDeleteButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Delete);
 
-
-    private static Rectangle GtpEngineSelectionDialogDeleteButtonBounds => new(620, 874, 100, 44);
-
-    private static Rectangle GtpEngineSelectionDialogOrderButtonBounds => new(740, 874, 120, 44);
+    private static Rectangle GtpEngineSelectionDialogOrderButtonBounds => EngineSelectorScreen.CommandBounds(EngineSelectorCommand.Order);
 
 
     private static Rectangle GtpEngineDeleteConfirmationBounds => new(654, 358, 612, 260);
@@ -846,13 +676,13 @@ public sealed class GtpEngineRenderer
     private static Rectangle GtpEngineDeleteConfirmationConfirmButtonBounds => new(GtpEngineDeleteConfirmationBounds.X + 448, GtpEngineDeleteConfirmationBounds.Bottom - 76, 130, 48);
 
 
-    private static Rectangle GtpEngineEditPanelBounds => new(430, 126, 1060, 820);
+    private static Rectangle GtpEngineEditPanelBounds => EngineSelectorScreen.EditorBounds;
 
 
-    private static Rectangle GtpEngineEditPanelCloseButtonBounds => new(1144, 156, 132, 48);
+    private static Rectangle GtpEngineEditPanelCloseButtonBounds => EngineSelectorScreen.EditorDiscardBounds;
 
 
-    private static Rectangle GtpEngineEditPanelSaveButtonBounds => new(1288, 156, 162, 48);
+    private static Rectangle GtpEngineEditPanelSaveButtonBounds => EngineSelectorScreen.EditorSaveBounds;
 
 
     private static Rectangle GtpEngineEditPanelFileBrowseButtonBounds => new(
@@ -949,18 +779,14 @@ public sealed class GtpEngineRenderer
 
     private static Rectangle GtpEngineEditPanelFieldTextBounds(GtpEngineProfileEditField field)
     {
+        var index = EngineSelectorForms.Registration.Fields.ToList().FindIndex(item => item.Id == field.ToString());
+        if (index >= 0) return EngineSelectorScreen.EditorField(index).Value;
         var bounds = GtpEngineEditPanelFieldRowBounds(field);
-        var rightPadding = field is GtpEngineProfileEditField.ExecutablePath or GtpEngineProfileEditField.WorkingDirectory ? 282 : 168;
-        return new Rectangle(bounds.X + 152, bounds.Y + 7, bounds.Width - rightPadding, 42);
+        return new Rectangle(bounds.X + 152, bounds.Y + 7, bounds.Width - 168, 42);
     }
 
 
-    private static Rectangle GtpEngineSelectionDialogListItemBounds(int index) =>
-        new(GtpEngineSelectionDialogListBounds.X + 16, GtpEngineSelectionDialogListBounds.Y + 16 + index * 88, GtpEngineSelectionDialogListBounds.Width - 32, 72);
-
-
-    private static Rectangle GtpEngineSelectionDialogPropertyRowBounds(int index) =>
-        new(GtpEngineSelectionDialogPropertyBounds.X + 18, GtpEngineSelectionDialogPropertyBounds.Y + 22 + index * 70, GtpEngineSelectionDialogPropertyBounds.Width - 36, 52);
+private static Rectangle GtpEngineSelectionDialogPropertyRowBounds(int index) => EngineSelectorScreen.PropertyRow(index);
 
 
     private void FillRect(Rectangle bounds, Color color) => _drawingContext.FillRectangle(bounds, color);

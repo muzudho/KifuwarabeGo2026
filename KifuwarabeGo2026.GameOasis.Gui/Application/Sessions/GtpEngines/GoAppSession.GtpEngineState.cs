@@ -8,7 +8,7 @@ using KifuwarabeGo2026.Reference.PlayDomain.Go;
 /// <summary>GTP エンジンのカタログ、選択、編集画面の状態を保持します。</summary>
 public sealed partial class GoAppSession
 {
-    public const int GtpEngineSelectionPageSize = 6;
+    public const int GtpEngineSelectionPageSize = global::GameOasis.Shared.EngineSelector.EngineSelectorSession.PageSize;
 
     private readonly List<GtpEngineProfile> _gtpEngineProfiles = new();
     private readonly List<GtpEngineAppCompatibility> _gtpEngineAppCompatibilities = new();

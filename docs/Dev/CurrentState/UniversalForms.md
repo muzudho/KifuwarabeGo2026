@@ -43,7 +43,7 @@ secret は表示を伏せ、JSON・通知では既定で除外します。認証
 | CGOS 接続先選択・編集 | OasisGo.Connectors.Cgos.Application/UniversalForms | ServerDestinationList / UniversalFormEditor / 共通の入力検証 |
 | CSA 接続先選択・編集 | OasisShogi.Connectors.Csa.Application/UniversalForms | 同じ一覧・生成エディター・入力判定 / FormDraft |
 | CGOS 接続時の認証情報 | OasisGo.Connectors.Cgos.Gui/UniversalForms | 資格情報の項目定義と伏字表示 |
-| 共通エンジン登録 | GameOasis.Application/UniversalForms | JSON から４項目を生成する UniversalFormEditor |
+| 共通エンジン登録 | GameOasis.Shared/EngineSelector/Forms | JSON から４項目を生成する UniversalFormEditor |
 | エンジンオプション | 既存のエンジン定義を ToFormField で変換 | FormRowRenderer / FormEditing（前段階で移行済み） |
 | エントリー登録・クライアント認証情報 | GameOasis.Gui/UniversalForms | FormFields / FormChoiceButtons / secret 表示・明示的な表示切替 |
 | ゲーム共通のアプリ保存先・設定ファイル | GameOasis.Gui/UniversalForms | パス項目定義と FormFields |
@@ -60,3 +60,5 @@ UniversalFormsChecks に加え、CommonFormsChecks で両ゲームの定義、�
 ## プラットフォームの画面としての提供
 
 接続先選択は部品の共有から進み、GameOasis.Shared.Gui/GameServerSelector の同じ画面と操作処理へ一本化しました。プロパティ部分で UniversalForms を使います。新しいゲームが設定する定義・保存先・接続結果の受取先は [GameServerSelector.md](GameServerSelector.md) を参照してください。
+
+エンジン選択画面も `GameOasis.Shared.Gui/EngineSelector` を使用し、プロパティの定義と値を UniversalForms として渡します。詳細は [EngineSelector.md](EngineSelector.md) を参照してください。

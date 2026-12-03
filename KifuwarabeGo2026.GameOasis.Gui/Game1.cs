@@ -1,3 +1,5 @@
+using SharedEngineSelectorCommand = global::GameOasis.Shared.EngineSelector.EngineSelectorCommand;
+using SharedEngineSelectorScreen = global::GameOasis.Shared.Gui.EngineSelector.EngineSelectorScreen;
 using global::StationeryUI.MonoGame;
 using global::StationeryUI.Platform;
 namespace KifuwarabeGo2026.GameOasis.Gui;
@@ -6104,7 +6106,16 @@ public partial class Game1 : Game
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineSelectionDialogCancelButtonHit(point))
+        var selector = _session.GetEngineSelector();
+        var command = SharedEngineSelectorScreen.Hit(point, selector);
+        if (command is SharedEngineSelectorCommand.PreviousProperties or
+            SharedEngineSelectorCommand.NextProperties)
+        {
+            selector.MovePropertiesPage(command == SharedEngineSelectorCommand.PreviousProperties ? -1 : 1);
+            return true;
+        }
+
+        if (command == SharedEngineSelectorCommand.Cancel)
         {
             _session.CancelGtpEngineSelectionDialog();
             return true;
@@ -6113,7 +6124,7 @@ public partial class Game1 : Game
         if (_session.IsGtpEngineCompatibilityLoading)
             return true;
 
-        if (!_session.IsGtpEngineManagement && GtpEngineRenderer.GetGtpEngineSelectionDialogOkButtonHit(point))
+        if (!_session.IsGtpEngineManagement && command == SharedEngineSelectorCommand.Use)
         {
             if (_session.CanCommitGtpEngineSelection)
             {
@@ -6133,51 +6144,51 @@ public partial class Game1 : Game
             return true;
         }
 
-        if (_session.CanOpenLobbyEngineSettings && GtpEngineRenderer.GetLobbyEngineSettingsButtonHit(point))
+        if (_session.CanOpenLobbyEngineSettings && command == SharedEngineSelectorCommand.Settings)
         {
             _session.OpenLobbyEngineSettings();
             return true;
         }
 
         var canManage = _session.EngineSelectionPurpose != GtpEngineSelectionPurpose.PlayerEdit;
-        if (canManage && GtpEngineRenderer.GetGtpEngineSelectionDialogAddButtonHit(point))
+        if (canManage && command == SharedEngineSelectorCommand.Add)
         {
             _session.OpenGtpEngineAddPanel();
             return true;
         }
 
-        if (canManage && GtpEngineRenderer.GetGtpEngineSelectionDialogEditButtonHit(point))
+        if (canManage && command == SharedEngineSelectorCommand.Edit)
         {
             _session.OpenGtpEngineEditPanel();
             return true;
         }
 
-        if (canManage && GtpEngineRenderer.GetGtpEngineSelectionDialogDuplicateButtonHit(point))
+        if (canManage && command == SharedEngineSelectorCommand.Duplicate)
         {
             _session.OpenGtpEngineDuplicatePanel();
             return true;
         }
 
-        if (canManage && GtpEngineRenderer.GetGtpEngineSelectionDialogDeleteButtonHit(point, _session.CanDeleteSelectedGtpEngine))
+        if (canManage && command == SharedEngineSelectorCommand.Delete)
         {
             _session.OpenGtpEngineDeleteConfirmation();
             return true;
         }
 
         if (canManage && _session.GtpEngineProfiles.Count > 1 &&
-            GtpEngineRenderer.GetGtpEngineSelectionDialogOrderButtonHit(point))
+            command == SharedEngineSelectorCommand.Order)
         {
             _session.OpenGtpEngineOrderEditor();
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineSelectionDialogPreviousPageButtonHit(point))
+        if (command == SharedEngineSelectorCommand.Previous)
         {
             _session.MoveGtpEngineSelectionPage(-1);
             return true;
         }
 
-        if (GtpEngineRenderer.GetGtpEngineSelectionDialogNextPageButtonHit(point))
+        if (command == SharedEngineSelectorCommand.Next)
         {
             _session.MoveGtpEngineSelectionPage(1);
             return true;

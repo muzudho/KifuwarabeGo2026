@@ -6,6 +6,7 @@
 
 - [Go AppsのアプリIDとエンジンオプション適用範囲](./AppIdsAndEngineOptions.md)
 - [Go Appsゲーム設定とライフサイクル](./AppLifecycle.md)
+- [共通のエンジン選択画面](./EngineSelector.md)
 - [構成と責務の入口](./Architecture.md)
 - [きふわらべ原子的指定局面GTP拡張仕様](./AtomicPositionProtocol.md)
 - [盤の役割設計](./BoardRoles.md)
