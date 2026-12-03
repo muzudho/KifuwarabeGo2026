@@ -61,22 +61,22 @@ internal static class ConnectorRegistrationChecks
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(metadata).Replace("\"schemaVersion\":1", "\"schemaVersion\":99"));
             try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected schema rejection"); }
             catch (InvalidDataException) { }
-            var csaMetadata = new { schemaVersion = 1, id = "io.github.muzudho.oasisshogi.connectors.csa",
-                displayName = "CSA Connector", version = "1.0.0", executable = "Connector.exe",
-                protocol = "CSA", transport = "game-oasis.csa-stdio.v1" };
-            File.WriteAllText(manifestPath, JsonSerializer.Serialize(csaMetadata));
+            var moduleMetadata = new { schemaVersion = 1, id = "io.github.gameoasis.connectors.fixture",
+                displayName = "Fixture Connector", version = "1.0.0", executable = "Connector.exe",
+                protocol = "FIXTURE", transport = "game-oasis.fixture-stdio.v1" };
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(moduleMetadata));
             catalog.Register(ConnectorManifestFile.LoadForExecutable(executable));
             catalog = new ConnectorRegistrationCatalog(store);
-            Check(catalog.Csa?.ExecutablePath == executable && catalog.Registrations.Count == 2,
-                "CSA manifest registers alongside CGOS and persists");
-            var csaCard = new LobbyHomeItem(LobbyHomeTarget.CsaConnector, "CSA", "CSA", LobbyHomeAccent.Formal);
-            input.SetCatalog(LobbyHomePresenter.Catalog.Append(csaCard).ToArray());
-            Check(input.Activate(LobbyHomeTarget.CsaConnector) == LobbyHomeAction.OpenCsaConnector,
-                "Registered CSA card opens CSA screen");
+            Check(catalog.Registrations.FirstOrDefault(item=>item.Protocol=="FIXTURE")?.ExecutablePath == executable && catalog.Registrations.Count == 2,
+                "External manifest registers alongside CGOS and persists");
+            var moduleCard = new LobbyHomeItem(LobbyHomeTarget.Connector, "FIXTURE", "FIXTURE", LobbyHomeAccent.Formal);
+            input.SetCatalog(LobbyHomePresenter.Catalog.Append(moduleCard).ToArray());
+            Check(input.Activate(LobbyHomeTarget.Connector) == LobbyHomeAction.OpenConnector,
+                "Registered External card opens external screen");
             input.SetCatalog(LobbyHomePresenter.Catalog);
-            Check(input.Activate(LobbyHomeTarget.CsaConnector) == LobbyHomeAction.None,
-                "Removed CSA card cannot activate");
-            File.WriteAllText(manifestPath, JsonSerializer.Serialize(csaMetadata).Replace("game-oasis.csa-stdio.v1", "game-oasis.cgos-stdio.v1"));
+            Check(input.Activate(LobbyHomeTarget.Connector) == LobbyHomeAction.None,
+                "Removed External card cannot activate");
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(moduleMetadata).Replace("game-oasis.fixture-stdio.v1", "game-oasis.cgos-stdio.v1"));
             try { _ = ConnectorManifestFile.LoadForExecutable(executable); throw new Exception("Expected transport mismatch rejection"); }
             catch (InvalidDataException) { }
             File.Delete(manifestPath);
@@ -91,8 +91,8 @@ internal static class ConnectorRegistrationChecks
         }
         finally
         {
-            if (File.Exists(path)) File.Delete(path);
-            if (Directory.Exists(directory)) Directory.Delete(directory);
+            if (!Path.GetFullPath(directory).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) || !Path.GetFileName(directory).StartsWith("GameOasis-connector-check-",StringComparison.Ordinal)) throw new IOException("Unexpected test directory");
+            if (Directory.Exists(directory)) Directory.Delete(directory,true);
         }
     }
 

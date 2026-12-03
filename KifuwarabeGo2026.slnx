@@ -3,12 +3,10 @@
   <Project Path="GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Protocol/OasisGo.Connectors.Cgos.Protocol.csproj" />
   <Project Path="KifuwarabeGo2026.Tests.FormalAdapter.Cgos/KifuwarabeGo2026.Tests.FormalAdapter.Cgos.csproj" />
-  <Project Path="KifuwarabeGo2026.FormalAdapter.Csa/KifuwarabeGo2026.FormalAdapter.Csa.csproj" />
   <Project Path="KifuwarabeGo2026.FormalAdapter.Gtp/KifuwarabeGo2026.FormalAdapter.Gtp.csproj" />
   <Project Path="KifuwarabeGo2026.FormalAdapter.Kif/KifuwarabeGo2026.FormalAdapter.Kif.csproj" />
   <Project Path="KifuwarabeGo2026.FormalAdapter.Sgf/KifuwarabeGo2026.FormalAdapter.Sgf.csproj" />
   <Project Path="KifuwarabeGo2026.Tests.FormalAdapter.Sgf/KifuwarabeGo2026.Tests.FormalAdapter.Sgf.csproj" />
-  <Project Path="KifuwarabeGo2026.FormalAdapter.Usi/KifuwarabeGo2026.FormalAdapter.Usi.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Host/OasisGo.Connectors.Cgos.Host.csproj" />
   <Project Path="KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host/KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host.csproj" />
   <Project Path="KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp/KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.csproj" />
@@ -70,7 +68,4 @@
   <Project Path="OasisGo.Tools.GtpEngineSwitch/OasisGo.Tools.GtpEngineSwitch.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj" />
-  <Project Path="OasisShogi.Connectors.Csa.Application/OasisShogi.Connectors.Csa.Application.csproj" />
-  <Project Path="OasisShogi.Connectors.Csa.Gui/OasisShogi.Connectors.Csa.Gui.csproj" />
-  <Project Path="OasisShogi.Tools.UsiEngineSwitch/OasisShogi.Tools.UsiEngineSwitch.csproj" />
 </Solution>

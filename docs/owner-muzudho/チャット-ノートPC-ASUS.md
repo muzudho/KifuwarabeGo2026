@@ -331,3 +331,19 @@ OasisShogi の方で、`GameOasis.Shared` プロジェクトを作ったり、`O
 
 
 じゃあ、それで実装を進めてくれだぜ（＾～＾）  
+
+
+［CSA コネクター］がエラーで接続が切れてたんだぜ、原因は分かるかだぜ（＾～＾）？  
+
+
+［ー＿ー］
+ログで直接の原因が分かったぜ（＾～＾）  
+12月3日 6:02 ごろ、Floodgate が次の対局の成立をタイムアウトで取り消していたぜ。
+
+こちらは対局条件を受け取って AGREE を送信済みだった。  
+その後、対局開始の START を待っている間に、サーバーから REJECT: … by the Server (timed out) が返った。棋譜も 0手 で、対局が始まる前に終わっているぜ。何がサーバー側のタイムアウトを引き起こしたかまでは、このログでは分からないぜ。 [接続ログ](C:/Users/muzud/AppData/Local/OasisShogi/CsaConnector/Logs/20261203-054028-c9effe/connection.log)
+
+連続対局モードは、この REJECT をエラーとして扱い、次の対局を待ち直さずに終了する実装だったぜ。  
+だから、対局の取り消しがそのままコネクターの切断につながったんだぜ。 [連続対局の処理 (line 195)](D:/github.com/muzudho/OasisShogi/connectors/CsaConnector/ConnectorHost.cs:195)
+
+

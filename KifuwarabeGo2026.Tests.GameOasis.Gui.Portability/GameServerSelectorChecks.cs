@@ -58,18 +58,12 @@ internal static class GameServerSelectorChecks
             var reopen=new GameServerSelectorSession(new JsonGameServerCatalog(definition,path),original);Require(reopen.Selected!.Id==original && reopen.Entries.Count==7,"JSON-only catalog reloads selected ID");
             var changed=new JsonGameServerCatalog(definition,path);_=changed.Load();reopen.BeginEdit();reopen.Draft!.Values[0]="external";reopen.SaveEdit();
             Reject(()=>changed.Save(state.Entries));Require(new JsonGameServerCatalog(definition,path).Load().Any(e=>e.Values["DisplayName"]=="external"),"stale writes cannot overwrite another lobby");
-            var csaPath=Path.Combine(root,"csa-legacy.local.json");var legacyCsa=new OasisShogi.Connectors.Csa.Application.CsaConnectionCatalog(csaPath);
-            var legacyProfile=legacyCsa.Profiles[0] with{ImportedEngine="Maple.exe",ImportedEngineArguments="--fixture",ImportedEngineWorkingDirectory="working"};legacyCsa.Save([legacyProfile]);
-            var csaSession=new GameServerSelectorSession(new OasisShogi.Connectors.Csa.Application.GameServerSelector.CsaGameServerCatalog(legacyCsa));
-            csaSession.BeginEdit(duplicate:true);csaSession.SaveEdit();
-            Require(legacyCsa.Profiles.Count==2 && legacyCsa.Profiles[1].Id!=legacyProfile.Id && legacyCsa.Profiles[1].ImportedEngineArguments=="--fixture" && legacyCsa.Profiles[1].ImportedEngineWorkingDirectory=="working","CSA compatibility adapter preserves hidden launch settings when duplicated");
-            using(var legacyDocument=JsonDocument.Parse(File.ReadAllText(csaPath)))Require(legacyDocument.RootElement.ValueKind==JsonValueKind.Array,"CSA legacy file format is preserved");
             System.Collections.Generic.IReadOnlyList<OasisGo.Connectors.Cgos.Application.CgosConnectionProfile> legacyGo=[OasisGo.Connectors.Cgos.Application.CgosConnectionProfilePolicy.Normalize(new("Legacy","example.test",6809,"Round 1","note"){Id="stable-go",ExpectedWifiSsid="fixture-wifi",Event="fixture-event"})];
             var goSource=new OasisGo.Connectors.Cgos.Application.GameServerSelector.CgosGameServerCatalog(()=>legacyGo,profiles=>legacyGo=profiles,"fixture");
             var goSession=new GameServerSelectorSession(goSource);goSession.RequestDelete();Require(goSession.PendingDeleteId is null,"CGOS retains its minimum-one destination policy");
             goSession.BeginEdit();goSession.Draft!.Values[0]="Renamed";goSession.SaveEdit();Require(legacyGo[0].Id=="stable-go" && legacyGo[0].ExpectedWifiSsid=="fixture-wifi" && legacyGo[0].Event=="fixture-event","CGOS adapter preserves stable identity and protocol metadata");
             goSession.BeginEdit();goSession.Draft!.Values[6]=new string('x',33);Reject(goSession.SaveEdit);Require(legacyGo[0].ExpectedWifiSsid=="fixture-wifi","protocol-specific validation stays in the data adapter");
-            foreach(var shared in new[]{OasisGo.Connectors.Cgos.Application.UniversalForms.CgosDestinationForm.Definition,OasisShogi.Connectors.Csa.Application.UniversalForms.CsaDestinationForm.Definition})
+            foreach(var shared in new[]{OasisGo.Connectors.Cgos.Application.UniversalForms.CgosDestinationForm.Definition,form})
             {
                 var memory=new MemoryCatalog(shared);var session=new GameServerSelectorSession(memory);
                 Require(ReferenceEquals(session.Catalog.Definition.Properties,shared),"both current connectors use the same selector session");

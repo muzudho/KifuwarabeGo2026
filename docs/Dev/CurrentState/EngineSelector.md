@@ -49,3 +49,13 @@ dotnet run --project KifuwarabeGo2026.Tests.GameOasis.Gui.Portability -- --commo
 ```
 
 EngineSelectorChecks は異なる囲碁・将棋フォーム、ページ切替、選択不可、管理モード、読み込み中の操作制限、ホストへの通知、フォーム検証と既存エントリー経路を検査します。GPU による描画と OS のダイアログはこの検査の対象外です。
+
+## CSA コネクターの接続画面
+
+CSA 接続画面の SELECT ENGINE... は同じ EngineSelectorScreen / EngineSelectorController を開きます。CsaEngineSelector が登録済みエントリーを共通一覧へ投影し、エンジンの登録情報とエントリー名を UniversalForms のプロパティとして渡します。同じエンジンを使う複数エントリーも別の候補として表示し、選んだエントリーの USI オプションとログイン情報の対応を保持します。
+
+一覧の参照だけでは選択を変更せず、USE で確定し、CANCEL / Escape で戻ります。JSON から取り込んだエンジンも独立した選択肢として残します。実行ファイルがない候補は確認のみで USE できません。接続・対局中は選択画面を開きません。選択操作ではプロセス起動や USI 通信を行わず、既存の対局開始経路へ選択IDだけを返します。
+
+検証は ConnectorModuleChecks に追加し、取り込みのみの接続先、参照時の非確定、エントリーのオプション維持、不明・欠落EXE、認証情報を表示しないこと、接続中の選択禁止を確認しています。
+
+CSA の実装・テストの所在は OasisShogi リポジトリーへ移動しました。ゲームオアシスは外部 GUI の共通契約だけを持ちます。詳細は [外部コネクター GUI の境界](ConnectorGuiModules.md) を参照してください。

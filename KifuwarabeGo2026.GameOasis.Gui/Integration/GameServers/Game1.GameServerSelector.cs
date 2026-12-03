@@ -6,7 +6,6 @@ using Microsoft.Xna.Framework;
 using global::GameOasis.Shared.GameServerSelector;
 using global::GameOasis.Shared.Gui.GameServerSelector;
 using OasisGo.Connectors.Cgos.Application;
-using OasisShogi.Connectors.Csa.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.ConnectionTarget;
 
@@ -16,7 +15,7 @@ public partial class Game1
     private Func<bool>? _gameServerReadOnly;
     private void OpenGameServerSelector(IGameServerCatalog catalog,string? selectedId,Func<bool> readOnly,Action<GameServerEntry> accept)
     {
-        EndCsaField();_isCsaConnectorOpen=false;_isConnectionsOpen=false;_isConnectorRegistrationOpen=false;_isApplicationSettingsOpen=false;
+        CloseConnectorModuleViews();_isConnectionsOpen=false;_isConnectorRegistrationOpen=false;_isApplicationSettingsOpen=false;
         _session.CloseCgosConnectionEditPanel();_session.ReturnToLobbyKeepingConnections();
         var state=new GameServerSelectorSession(catalog,selectedId){IsReadOnly=readOnly()};
         var controller=new GameServerSelectorController(state);
@@ -44,19 +43,8 @@ public partial class Game1
                 _session.SelectUseKind(GoAppUseKind.CgosClient);_session.OpenCgosConnectionStartScreen();
             });
     }
-    private void OpenCsaGameServerSelector()
-    {
-        _csaUi??=new CsaConnectionSession();var state=_csaUi;if(state.IsEditing)state.Back();var selectedId=state.Selected?.Id;
-        var catalog=new OasisShogi.Connectors.Csa.Application.GameServerSelector.CsaGameServerCatalog(state.Catalog);
-        OpenGameServerSelector(catalog,selectedId,()=>_csaConnectorProcess.IsRunning,entry=>
-        {
-            if(_csaConnectorProcess.IsRunning && entry.Id!=selectedId)throw new InvalidOperationException("接続中は現在の接続先を選択してください。");
-            state.Select(state.Catalog.Profiles.ToList().FindIndex(p=>p.Id==entry.Id));RefreshCsaRegistrations();state.EnterConnection();_isCsaConnectorOpen=true;_csaWatching=false;
-        });
-    }
     private void EnsureGameServerSelector()
     {
-        if(_gameServerSelector is null && _isCsaConnectorOpen && !_csaWatching && _csaUi is {IsConnection:false})OpenCsaGameServerSelector();
         if(_gameServerSelector is null && _session.UseKind==GoAppUseKind.CgosClient && _session.CgosConnectionFlowKind==CgosConnectionFlowKind.ProfileSelection)
             OpenCgosGameServerSelector();
     }

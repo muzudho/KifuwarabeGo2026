@@ -1,0 +1,1 @@
+namespace GameOasis.Shared.Connectors; public sealed record ConnectorProfileFile(string SourcePath, string RelativePath);

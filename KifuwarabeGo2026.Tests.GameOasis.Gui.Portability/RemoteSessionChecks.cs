@@ -15,8 +15,6 @@ using KifuwarabeGo2026.GameOasis.Application.Profiles;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Storage;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
-using OasisShogi.Connectors.Csa.Application;
-using OasisShogi.Connectors.Csa.Gui;
 
 internal static class RemoteSessionChecks
 {
@@ -65,10 +63,13 @@ internal static class RemoteSessionChecks
             File.WriteAllText(engineFile, GtpEngineCatalogDocumentCodec.Serialize([engine], Path.GetDirectoryName(engineFile)!));
             File.WriteAllText(Path.Combine(source, "application-settings.json"), "{\"LogRootDirectory\":\"original-logs\",\"CgosConnections\":[]}");
             Directory.CreateDirectory(Path.Combine(source, "Sessions")); File.WriteAllText(Path.Combine(source, "Sessions", "active.local.json"), "{}");
-            var csa = new CsaConnectionCatalog(Path.Combine(root, "csa.local.json"));
-            var copy = LobbyProfileCloner.Create(source, Path.Combine(root, "profiles"), csa.FilePath);
-            var other = LobbyProfileCloner.Create(source, Path.Combine(root, "profiles"), csa.FilePath);
+            var profileFile = Path.Combine(root,"module.local.json"); File.WriteAllText(profileFile,"{}");
+            var moduleFiles = new global::GameOasis.Shared.Connectors.ConnectorProfileFile[] { new(profileFile,"SampleConnector/connections.local.json") };
+            var copy = LobbyProfileCloner.Create(source, Path.Combine(root, "profiles"), moduleFiles);
+            var other = LobbyProfileCloner.Create(source, Path.Combine(root, "profiles"), moduleFiles);
             Check(copy != other && !Directory.Exists(Path.Combine(copy, "Sessions")), "Independent profiles never inherit live session files");
+            Check(File.ReadAllText(Path.Combine(copy,"SampleConnector","connections.local.json"))=="{}", "External module profile files are cloned through the neutral contract");
+            ExpectIOException(()=>LobbyProfileCloner.Create(source,Path.Combine(root,"profiles"),[new global::GameOasis.Shared.Connectors.ConnectorProfileFile(profileFile,"../escape.local.json")]));
             var copiedEngineFile = Path.Combine(copy, "GtpEngines", "gtp-engine-list.json");
             var copiedEngine = GtpEngineCatalogDocumentCodec.Deserialize(File.ReadAllText(copiedEngineFile), Path.GetDirectoryName(copiedEngineFile)!).Profiles.Single();
             Check(copiedEngine.Id == engine.Id && copiedEngine.ExecutablePath == engine.ExecutablePath && copiedEngine.WorkingDirectoryStr == source && copiedEngine.Arguments == engine.Arguments,
@@ -81,9 +82,6 @@ internal static class RemoteSessionChecks
                 "Another lobby is independent of the original GUI lifetime");
             await VerifyTwoProcesses(copy, other);
 
-            using var hands = JsonDocument.Parse("{\"P\":2,\"p\":3,\"R\":1}");
-            Check(CsaLiveBoardScreen.FormatHands(hands.RootElement, true).Contains("歩2", StringComparison.Ordinal) &&
-                CsaLiveBoardScreen.FormatHands(hands.RootElement, false) == "歩3", "CSA live view preserves ownership of captured pieces");
             Console.WriteLine("PASS: concurrent remote sessions, independent stop/view lifetime, stale-write protection, isolated lobby profiles, two live processes");
         }
         finally

@@ -81,7 +81,7 @@ public partial class Game1 : Game
     private bool _isConnectorRegistrationOpen;
     private string _connectorRegistrationMessage = "";
     private bool IsCgosConnectorRegistered => _lobbyGuiController.Connectors?.IsCgosRegistered ?? true;
-    private bool IsAnyCgosConnectionRunning => _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning || _csaConnectorProcess.IsRunning;
+    private bool IsAnyCgosConnectionRunning => _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning || IsConnectorModuleRunning;
 
     private string? GetRegisteredCgosExecutable()
     {
@@ -95,12 +95,14 @@ public partial class Game1 : Game
 
     private void RefreshConnectorRegistration()
     {
+        LoadConnectorGuiModules();
         _lobbyInput.SetCatalog(new[] {
             new LobbyHomeItem(LobbyHomeTarget.Connections, "接続状況", "接続を保ったまま切り替え・対局を見る・切断", LobbyHomeAccent.Platform),
             new LobbyHomeItem(LobbyHomeTarget.AnotherLobby, "別のロビーを開く", "登録情報をコピーした別設定で開発・操作", LobbyHomeAccent.Platform),
         }.Concat(LobbyHomePresenter.Catalog.Where(item => item.Target != LobbyHomeTarget.OnlineMatch || IsCgosConnectorRegistered)).Concat(
-            _lobbyGuiController.Connectors?.Csa is null ? Array.Empty<LobbyHomeItem>() :
-            new[] { new LobbyHomeItem(LobbyHomeTarget.CsaConnector, "CSA コネクター", "将棋エンジンをCSAサーバーへ接続", LobbyHomeAccent.Formal) }).ToArray());
+            (_lobbyGuiController.Connectors?.Registrations ?? []).Where(item=>item.Protocol!="CGOS").Select(item=>
+                new LobbyHomeItem(LobbyHomeTarget.Connector, _connectorModules.TryGetValue(item.Id,out var module)?module.Title:item.DisplayName,
+                    _connectorModules.TryGetValue(item.Id,out var loaded)?loaded.Caption:"外部コネクター",LobbyHomeAccent.Formal,item.Id))).ToArray());
     }
 
     private void HandleConnectorRegistrationClick(Point point)
@@ -497,7 +499,7 @@ public partial class Game1 : Game
             if(acceptsInput)UpdateScreenshotKeyboardInput(keyboard);
             UpdateMouseInput();_previousKeyboard=keyboard;base.Update(gameTime);return;
         }
-        UpdateCsaConnectorKeyboard(keyboard, gameTime, acceptsInput);
+        UpdateConnectorModuleKeyboard(keyboard, gameTime, acceptsInput);
         if (acceptsInput && _isConnectionsOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape)) ReturnToLobbyWithConnections();
         if (acceptsInput && _isConnectorRegistrationOpen && IsNewGlobalKeyPress(keyboard, Keys.Escape))
             _isConnectorRegistrationOpen = false;
@@ -538,7 +540,7 @@ public partial class Game1 : Game
         if (_session.UseKind is null)
         {
             if (acceptsInput && _inputArmed && _lobbyInput.CurrentPage == LobbyPage.Home &&
-                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen && !_isConnectorRegistrationOpen && !_isCsaConnectorOpen && !_isConnectionsOpen &&
+                _session.ActiveWindowId == ActiveWindowId.None && !_isApplicationSettingsOpen && !_isConnectorRegistrationOpen && !IsConnectorModuleOpen && !_isConnectionsOpen &&
                 _gameOasisComposition?.PlayingBridge.Board is null && _gameOasisComposition?.PlayingBridge.IsBusy != true)
             {
                 if (keyboard.IsKeyDown(Keys.PageUp) && _previousKeyboard.IsKeyUp(Keys.PageUp)) _lobbyInput.ChangePage(-1);
@@ -980,8 +982,8 @@ public partial class Game1 : Game
             if (_presentationServices is not null)
             {
                 if (_isConnectionsOpen) DrawConnections(backgroundMousePosition);
-                else if (_isCsaConnectorOpen)
-                    DrawCsaConnector(backgroundMousePosition);
+                else if (IsConnectorModuleOpen)
+                    ActiveConnectorModule?.Draw(backgroundMousePosition);
                 else if (_isConnectorRegistrationOpen)
                     Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default.Draw(_presentationServices.Stationery,
                         backgroundMousePosition, _lobbyGuiController.Connectors!.Registrations, _connectorSelectedIndex, IsAnyCgosConnectionRunning || _connectorUpdate is not null, _connectorRegistrationMessage);
@@ -1456,9 +1458,9 @@ public partial class Game1 : Game
             if (_session.UseKind is null)
             {
                 if (_isConnectionsOpen) HandleConnectionsClick(point);
-                else if (_isCsaConnectorOpen)
+                else if (IsConnectorModuleOpen)
                 {
-                    HandleCsaConnectorClick(point);
+                    ActiveConnectorModule?.Click(point);
                 }
                 else if (_isConnectorRegistrationOpen)
                 {
@@ -3108,8 +3110,9 @@ public partial class Game1 : Game
                     break;
                 case LobbyHomeAction.OpenConnections: OpenConnections(); break;
                 case LobbyHomeAction.OpenAnotherLobby: StartAnotherLobby(); break;
-                case LobbyHomeAction.OpenCsaConnector:
-                    OpenCsaConnector();
+                case LobbyHomeAction.OpenConnector:
+                    if (LobbyPortalLayout.HitCard(point,_lobbyInput.Home.VisibleItems.Count) is { } connectorSlot &&
+                        _lobbyInput.Home.VisibleItems[connectorSlot].ModuleId is { } moduleId) OpenConnectorModule(moduleId);
                     break;
                 case LobbyHomeAction.OpenOnlineMatch:
                     GuiOperationLog.User("Pressed CGOS button", "Navigate from title to CGOS connection selection");
@@ -4875,7 +4878,7 @@ public partial class Game1 : Game
     private void OnTextInput(object? sender, TextInputEventArgs e)
     {
         if(_gameServerSelector is { } selector){selector.InputCharacter(e.Character);return;}
-        if (TryInputCsaCharacter(e.Character)) return;
+        if (TryInputConnectorModuleCharacter(e.Character)) return;
         if (_isCommentEditorOpen)
         {
             _commentTextArea.TryInputCharacter(e.Character);
@@ -7370,8 +7373,8 @@ public partial class Game1 : Game
     private string GetCurrentScreenState()
     {
         var screen = _gameServerSelector is { } selector ? selector.Session.IsEditing ? "GameServers/Properties" : "GameServers/Select" : _isConnectionsOpen ? "Connections/List"
-            : _isCsaConnectorOpen
-            ? _csaWatching ? "Connectors/CSA/Watch" : _csaUi?.IsEditing == true ? "Connectors/CSA/EditDestination" : _csaUi?.IsConnection == true ? "Connectors/CSA/Connection" : "Connectors/CSA/Destinations"
+            : IsConnectorModuleOpen
+            ? ActiveConnectorModule!.ScreenPath
             : _isConnectorRegistrationOpen ? "Connectors/Registration"
             : _isApplicationSettingsOpen
             ? "Application settings"
@@ -7428,8 +7431,8 @@ public partial class Game1 : Game
     {
         if(_gameServerSelector is { } selector)return "LOBBY  >  GAME SERVERS  >  "+selector.Session.Catalog.Definition.Title+(selector.Session.IsEditing ? "  >  PROPERTIES" : "");
         if (_isConnectionsOpen) return "LOBBY  >  CONNECTIONS";
-        if (_isCsaConnectorOpen)
-            return _csaUi?.IsEditing == true ? "LOBBY  >  CSA  >  EDIT DESTINATION" : _csaUi?.IsConnection == true ? "LOBBY  >  CSA  >  CONNECT" : "LOBBY  >  CSA  >  DESTINATIONS";
+        if (IsConnectorModuleOpen)
+            return ActiveConnectorModule!.Breadcrumb;
 
         if (_isApplicationSettingsOpen)
             return "LOBBY  >  SETTINGS";
@@ -7538,7 +7541,6 @@ public partial class Game1 : Game
             Deactivated -= OnGameDeactivated;
             _localMatchProcessLaunch?.Dispose();
             _remoteConnections.Dispose();
-            CleanupCsaRunConfiguration();
             _gameOasisComposition?.Dispose();
             _playingScene.Dispose();
             _upcomingMatchChimeInstance?.Dispose();

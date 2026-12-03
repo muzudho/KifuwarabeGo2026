@@ -1,0 +1,41 @@
+# 外部コネクター GUI の境界
+
+プラットフォームの本体・ソリューション・配布物は OasisShogi のプロジェクトや DLL を参照しません。囲碁は従来どおり同梱ですが、将棋のCSA画面・接続処理・USI切替ラッパー・専用テストは隣の OasisShogi リポジトリーで管理します。CSA/USI の空のアダプター枠も移動しました。
+
+## 依存方向
+
+- GameOasis.Shared/Connectors: コネクターごとに別ロビーへコピーするファイルの契約。
+- GameOasis.Shared.Gui/Connectors: IConnectorGuiModule、ホストが渡す汎用サービスと値、パッケージのロード。特定のゲーム・プロトコル・ホストGUIを参照しません。
+- GameOasis のホスト: 登録済みパッケージからメニューを作り、選択画面・入力・描画・接続一覧・設定コピーをサービスとして提供します。将棋クラスを直接呼びません。
+- OasisShogi: CSAの接続先・資格情報・エントリー選択・USI設定・棋譜表示を所有し、共有の GameServerSelector / EngineSelector / UniversalForms を利用します。
+
+## マニフェスト
+
+connector.json へ次の任意項目を追加します。assembly は同じフォルダーのDLL名、type は引数なしコンストラクターを持つ IConnectorGuiModule 実装です。
+
+```json
+"guiModule": {
+  "apiVersion": 1,
+  "assembly": "SampleConnector.Gui.dll",
+  "type": "SampleConnector.Gui.ConnectorModule"
+}
+```
+
+GUIは明示登録したコネクターパッケージから読み込みます。API版・DLL名・実装インターフェース・コネクターIDを検証します。パスによるパッケージ外参照を拒否します。各モジュールのロードコンテキストは分離し、プラットフォーム契約・MonoGame・StationeryUIはホストと同じアセンブリーを共有します。これは実行権限の隔離ではありません。
+登録のプロトコル名を列挙型に固定せず、transportは `game-oasis.<protocolの小文字>-stdio.v<整数>` と対応させます。
+
+## ライフサイクル
+
+Initialize はGUIサービスと接続一覧の読取/停止/破棄コールバックを登録します。画面の Open / Hide と接続の寿命は別です。ロビーへ戻っても接続は続きます。実行開始時はホストの CanStart と Started を使い、既存の run ID による停止対象の保護を維持します。
+接続状態 Phase は Ready / Waiting / Playing / Stopping / Finished / Disconnected / Error。認証情報はUIメタデータに入れず、必要なサービス値として渡します。ConnectorIdentity の診断文字列は秘密値を含めません。
+ProfileFiles が列挙する個人設定だけを別ロビーへコピーします。セッション・ログ・実行ファイルをコピーせず、コピー先がロビーのフォルダーから外れる指定は拒否します。
+
+## 配布・互換
+
+本体のリリースに将棋DLLを入れません。CSA Connector は OasisShogi 側でGUI DLLを含む一式を publish して配布します。新しい本体でCSA画面を使うには、guiModule を含む対応パッケージが必要です。GUI情報のない登録は、対応パッケージへの更新案内になります。
+同じプロセス内でロード済みのGUIを稼働中に差し替えません。GUI DLL の更新後はロビーを再起動して読み込み直します。ソースの移動だけでは稼働中・インストール済みのバイナリーは変更されません。
+
+## 検証
+
+本体ソリューション単独のビルドと将棋DLLを含まないpublish、ロビー・汎用登録・共通フォーム・共通エンジン/サーバー選択・独立ロビーの検証を実施します。
+CSA固有の検証は OasisShogi.Tests.GameOasis へ移しました。完成したCSAパッケージの実ロードから、サーバー選択、EngineSelector、USE、Escape、入力の終了、画面を閉じても接続を起動しないこと、API/パス検証、個人設定の分離を検証します。GPU描画と実サーバーへの接続はこの移設テストでは行いません。

@@ -6,13 +6,14 @@ using System.IO;
 using System.Reflection;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
 using KifuwarabeGo2026.GameOasis.Storage;
-using OasisShogi.Connectors.Csa.Application;
+using System.Collections.Generic;
+using global::GameOasis.Shared.Connectors;
 
 public static class LobbyProcessLauncher
 {
-    public static string StartNewLobby()
+    public static string StartNewLobby(IEnumerable<ConnectorProfileFile>? profileFiles = null)
     {
-        var directory = LobbyProfileCloner.Create(LobbyDataDirectory.Root, Path.Combine(LobbyDataDirectory.DefaultRoot, "LobbyInstances"), CsaConnectionCatalog.DefaultPath);
+        var directory = LobbyProfileCloner.Create(LobbyDataDirectory.Root, Path.Combine(LobbyDataDirectory.DefaultRoot, "LobbyInstances"), profileFiles);
         using var process = Process.Start(CreateStartInfo(directory, Environment.ProcessPath!, Assembly.GetEntryAssembly()!.Location))
             ?? throw new IOException("ロビーを起動できませんでした。");
         return directory;

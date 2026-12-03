@@ -23,7 +23,7 @@ public partial class Game1
     private string _selectedConnection = "";
     private (string Id, string RunId)? _connectionToStop;
     private string _connectionsMessage = "";
-    private const string CgosPrimary = "cgos-primary", CgosPractice = "cgos-practice", CgosAdmin = "cgos-admin", Csa = "csa";
+    private const string CgosPrimary = "cgos-primary", CgosPractice = "cgos-practice", CgosAdmin = "cgos-admin";
 
     private void InitializeRemoteConnections()
     {
@@ -34,10 +34,6 @@ public partial class Game1
         _remoteConnections.Register(CgosAdmin, () => new(_cgosAdminProcess.IsRunning,
             _cgosAdminProcess.IsRunning ? RemoteConnectionPhase.Waiting : RemoteConnectionPhase.Disconnected, _session.CgosAdminStatusMessage),
             () => _cgosAdminProcess.StopAsync(), _cgosAdminProcess.Dispose);
-        _remoteConnections.Register(Csa, CsaActivity, async () =>
-        {
-            _csaConnectorProcess.Stop(); while (_csaConnectorProcess.IsRunning) await Task.Delay(40).ConfigureAwait(false);
-        }, _csaConnectorProcess.Dispose);
     }
     private RemoteConnectionActivity CgosActivity(CgosConnectionProcess process, bool practice)
     {
@@ -47,21 +43,6 @@ public partial class Game1
             process.IsRunning ? observation.IsStarted && !observation.IsFinished ? RemoteConnectionPhase.Playing : RemoteConnectionPhase.Waiting :
             observation.IsFinished ? RemoteConnectionPhase.Finished : RemoteConnectionPhase.Disconnected;
         return new(process.IsRunning, phase, status, observation.MoveCount, !practice && observation.IsStarted);
-    }
-    private RemoteConnectionActivity CsaActivity()
-    {
-        var running = _csaConnectorProcess.IsRunning; var status = _csaConnectorProcess.Status;
-        var moves = 0; var finished = false; var error = status.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase);
-        var state = _csaConnectorProcess.State;
-        if (state is { ValueKind: JsonValueKind.Object } value)
-        {
-            if (value.TryGetProperty("moveNumber", out var number) && number.ValueKind == JsonValueKind.Number) number.TryGetInt32(out moves);
-            if (value.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Object)
-            { finished = true; error |= result.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String && code.GetString() == "error"; }
-        }
-        var phase = error ? RemoteConnectionPhase.Error : running && _csaConnectorProcess.WaitingForNext ? RemoteConnectionPhase.Waiting : finished ? RemoteConnectionPhase.Finished :
-            running ? state is null ? RemoteConnectionPhase.Waiting : RemoteConnectionPhase.Playing : RemoteConnectionPhase.Disconnected;
-        return new(running, phase, status, moves, state is not null);
     }
     private void RecordCgosStart(GoStone? stone)
     {
@@ -75,7 +56,7 @@ public partial class Game1
     }
     private void TickRemoteConnections()
     {
-        if (_session.UseKind == GoAppUseKind.CgosClient || _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning || _remoteConnections.Snapshots().Any(row => row.Id != Csa))
+        if (_session.UseKind == GoAppUseKind.CgosClient || _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning || _remoteConnections.Snapshots().Any(row => row.Id is CgosPrimary or CgosPractice or CgosAdmin))
         {
             UpdateCgosConnectionProcessStatus(); UpdateCgosAdminProcessStatus(); UpdateCgosGameObservation();
             if (_session.UseKind == GoAppUseKind.CgosClient) UpdateCgosMatchNotification();
@@ -84,23 +65,20 @@ public partial class Game1
     private void ReturnToLobbyWithConnections()
     {
         _gameServerSelector=null;_gameServerReadOnly=null;
-        EndCsaField(); _csaWatching = false; _isCsaConnectorOpen = false; _isConnectionsOpen = false;
+        CloseConnectorModuleViews(); _isConnectionsOpen = false;
         _connectionToStop = null; _cgosMatchNotificationMode = CgosMatchNotificationMode.None;
         _session.ReturnToLobbyKeepingConnections(); _lobbyInput.OpenHome();
         GuiOperationLog.User("Returned to lobby with connections running");
     }
     private void OpenConnections()
     {
-        _isCsaConnectorOpen = false; _isConnectionsOpen = true; _connectionToStop = null; _connectionsMessage = "";
+        CloseConnectorModuleViews(); _isConnectionsOpen = true; _connectionToStop = null; _connectionsMessage = "";
         var rows = _remoteConnections.Snapshots(); if (!rows.Any(row => row.Id == _selectedConnection)) _selectedConnection = rows.FirstOrDefault()?.Id ?? "";
     }
     private void OpenConnectionView(string id, bool watch)
     {
         _isConnectionsOpen = false; _connectionToStop = null;
-        if (id == Csa)
-        {
-            OpenCsaConnector(false); _csaUi?.EnterConnection(); _csaWatching = watch;
-        }
+        if (_connectorModules.Values.Any(module => module.OpenConnection(id, watch))) { }
         else
         {
             _session.SelectUseKind(GoAppUseKind.CgosClient);
@@ -141,7 +119,7 @@ public partial class Game1
     private void StartAnotherLobby()
     {
         if (IsCatalogSaveInProgress) { ShowMessage("設定を保存しています。完了後にもう一度開いてください。", "別のロビー"); return; }
-        try { var directory = LobbyProcessLauncher.StartNewLobby(); GuiOperationLog.User("Started independent lobby", directory); }
+        try { var directory = LobbyProcessLauncher.StartNewLobby(_connectorModules.Values.SelectMany(module=>module.ProfileFiles)); GuiOperationLog.User("Started independent lobby", directory); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or JsonException)
         { ShowMessage(error.Message, "別のロビー"); }
     }

@@ -62,7 +62,7 @@ public sealed record LobbyHomeItem(
     LobbyHomeTarget Target,
     string Title,
     string Caption,
-    LobbyHomeAccent Accent);
+    LobbyHomeAccent Accent, string? ModuleId = null);
 
 public sealed record LobbyHomeHint(
     LobbyHomeTarget Target,
@@ -83,7 +83,7 @@ public enum LobbyHomeTarget
     CaptureGame,
     Settings,
     ReferenceGo,
-    CsaConnector,
+    Connector,
     Connections,
     AnotherLobby,
 }

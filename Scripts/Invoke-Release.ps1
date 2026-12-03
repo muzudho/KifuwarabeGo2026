@@ -1,4 +1,4 @@
-﻿[CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+[CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')]
@@ -111,8 +111,6 @@ $versionProjects = @(
     'GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj',
     'OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj',
     'OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj',
-    'OasisShogi.Connectors.Csa.Application/OasisShogi.Connectors.Csa.Application.csproj',
-    'OasisShogi.Connectors.Csa.Gui/OasisShogi.Connectors.Csa.Gui.csproj',
     'KifuwarabeGo2026.InstallerGui\KifuwarabeGo2026.InstallerGui.csproj',
     'KifuwarabeGo2026.InstallerGui.Platform\KifuwarabeGo2026.InstallerGui.Platform.csproj',
     'KifuwarabeGo2026.InstallerGui.Presentation\KifuwarabeGo2026.InstallerGui.Presentation.csproj',
@@ -240,8 +238,6 @@ Assert-FileExists -LiteralPath @(
     "$guiPublish\GameOasis.Shared.Gui.dll",
     "$guiPublish\OasisGo.Connectors.Cgos.Application.dll",
     "$guiPublish\OasisGo.Connectors.Cgos.Gui.dll",
-    "$guiPublish\OasisShogi.Connectors.Csa.Application.dll",
-    "$guiPublish\OasisShogi.Connectors.Csa.Gui.dll",
     "$guiPublish\KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows.exe",
     "$guiPublish\KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows.dll",
     "$guiPublish\KifuwarabeGo2026.Reference.PlayRoomGui.Go.Windows.deps.json",

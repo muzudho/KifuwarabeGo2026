@@ -4,12 +4,14 @@ using System;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Linq;
+using System.Collections.Generic;
+using global::GameOasis.Shared.Connectors;
 using KifuwarabeGo2026.GameOasis.Application.Catalogs;
 
 public static class LobbyProfileCloner
 {
     /// <summary>Copies explicit user catalogs only; never copies live sessions, logs, or executable files.</summary>
-    public static string Create(string sourceRoot, string profilesRoot, string csaCatalog)
+    public static string Create(string sourceRoot, string profilesRoot, IEnumerable<ConnectorProfileFile>? profileFiles = null)
     {
         var destination = Path.Combine(Path.GetFullPath(profilesRoot), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(destination);
@@ -34,10 +36,13 @@ public static class LobbyProfileCloner
             settings[field.Item1] = directory;
         }
         File.WriteAllText(Path.Combine(destination, "application-settings.json"), settings.ToJsonString());
-        if (File.Exists(csaCatalog))
+        foreach (var profile in profileFiles ?? [])
         {
-            var target = Path.Combine(destination, "CsaConnector", "connections.local.json"); Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(csaCatalog, target);
+            if (!File.Exists(profile.SourcePath)) continue;
+            var target=Path.GetFullPath(Path.Combine(destination,profile.RelativePath));
+            if(Path.IsPathRooted(profile.RelativePath) || !target.StartsWith(Path.GetFullPath(destination)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Connector profile destination escapes the new lobby.");
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(profile.SourcePath,target);
         }
         return destination;
     }
