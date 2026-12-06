@@ -13,7 +13,8 @@ internal static class ConnectorBusyChecks
         var stopGate=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         registry.Register("primary",()=>new(primary,RemoteConnectionPhase.Waiting,"fixture"),()=>Task.CompletedTask,()=>{});
         registry.Register("practice",()=>new(practice,RemoteConnectionPhase.Waiting,"fixture"),()=>Task.CompletedTask,()=>{});
-        registry.Register("external",()=>new(external,RemoteConnectionPhase.Waiting,"fixture"),async()=>{external=false;await stopGate.Task;},()=>{});
+        var released = 0;
+        registry.Register("external",()=>new(external,RemoteConnectionPhase.Waiting,"fixture"),async()=>{external=false;await stopGate.Task;},()=>released++);
         ownership.Bind("go","primary");ownership.Bind("go","practice");ownership.Bind("other","external");
         Require(ownership.IsBusy("go") && !ownership.IsBusy("other"),"an active connector does not block another stopped connector, even before a session is listed");
         practice=true;primary=false;
@@ -23,8 +24,17 @@ internal static class ConnectorBusyChecks
         var run=registry.Started("external",new("fixture","fixture","fixture","fixture"));
         var stop=registry.StopAsync("external",run);
         Require(!external && ownership.IsBusy("other"),"pending stop protects the connector even after its running flag clears");
+        try { registry.Unregister("external"); throw new Exception("Removed a stopping slot"); }
+        catch (InvalidOperationException) { }
         stopGate.SetResult();Require(await stop,"stop succeeds");
         Require(!ownership.IsBusy("other") && ownership.IsBusy("go"),"after external stop its updates are allowed while the other connector stays connected");
+        registry.Unregister("external");
+        ownership.Unbind("other", "external");
+        Require(released == 1 && ownership.IsBusy("go"), "releasing the external module disposes only its connection");
+        registry.Register("external", () => new(external, RemoteConnectionPhase.Waiting, "replacement"), () => Task.CompletedTask, () => { });
+        ownership.Bind("other", "external");
+        registry.Started("external", new("replacement", "fixture", "fixture", "fixture"));
+        Require(!await registry.StopAsync("external", run), "a stop request for the unloaded instance cannot stop its replacement");
         external=true;
         Require(ownership.IsBusy("other"),"recheck at update completion detects a restarted target");
         practice=false;

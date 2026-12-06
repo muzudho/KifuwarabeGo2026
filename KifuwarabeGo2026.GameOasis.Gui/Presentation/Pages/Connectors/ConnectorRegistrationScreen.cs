@@ -42,7 +42,7 @@ public sealed class ConnectorRegistrationScreen
         if (registrations.Count > 0 && !running && !updating)
         {
             Remove.Draw(mouse, drawing);
-            if (KifuwarabeGo2026.GameOasis.Storage.ConnectorPackageUpdater.Supports(registrations[Math.Clamp(selectedIndex, 0, registrations.Count - 1)].Id)) Update.Draw(mouse, drawing);
+            if (KifuwarabeGo2026.GameOasis.Storage.ConnectorPackageUpdater.Supports(registrations[Math.Clamp(selectedIndex, 0, registrations.Count - 1)])) Update.Draw(mouse, drawing);
         }
         if (running || updating) drawing.DrawDynamicText(updating ? "コネクター更新中" : "選択中のコネクターは接続中", new Rectangle(1390, 420, 340, 100), new Color(255, 190, 92), .35f);
         if (page > 0) Previous.Draw(mouse, drawing);

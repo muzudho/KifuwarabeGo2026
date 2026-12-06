@@ -13,4 +13,10 @@ public sealed class ConnectorConnectionState(RemoteConnectionRegistry connection
         owners[connectionId] = connectorId;
     }
     public bool IsBusy(string connectorId) => owners.Any(pair => pair.Value == connectorId && connections.IsBusy(pair.Key));
+
+    public void Unbind(string connectorId, string connectionId)
+    {
+        if (owners.TryGetValue(connectionId, out var owner) && owner == connectorId)
+            owners.Remove(connectionId);
+    }
 }

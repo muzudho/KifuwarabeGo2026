@@ -13,20 +13,27 @@ public partial class Game1
 {
     private GameServerSelectorController? _gameServerSelector;
     private Func<bool>? _gameServerReadOnly;
+    private void ClearGameServerSelector()
+    {
+        _gameServerSelector = null;
+        _gameServerReadOnly = null;
+        _gameServerSelectorOwner = null;
+    }
+
     private void OpenGameServerSelector(IGameServerCatalog catalog,string? selectedId,Func<bool> readOnly,Action<GameServerEntry> accept)
     {
         CloseConnectorModuleViews();_isConnectionsOpen=false;_isConnectorRegistrationOpen=false;_isApplicationSettingsOpen=false;
         _session.CloseCgosConnectionEditPanel();_session.ReturnToLobbyKeepingConnections();
         var state=new GameServerSelectorSession(catalog,selectedId){IsReadOnly=readOnly()};
         var controller=new GameServerSelectorController(state);
-        controller.Accepted+=entry=>{accept(entry);_gameServerSelector=null;_gameServerReadOnly=null;};
-        controller.Closed+=()=>{_gameServerSelector=null;_gameServerReadOnly=null;ReturnToLobbyWithConnections();};
+        controller.Accepted+=entry=>{accept(entry);ClearGameServerSelector();};
+        controller.Closed+=()=>{ReturnToLobbyWithConnections();};
         controller.ImportRequested+=()=>
         {
             var path=_fileDialogService.OpenFile(new OpenFileDialogOptions{Title="Import server configuration",Filters=[new FileDialogFilter("JSON configuration",["*.json"])],CheckFileExists=true});
             if(path is not null)state.Import(path);
         };
-        _gameServerReadOnly=readOnly;_gameServerSelector=controller;
+        _gameServerSelectorOwner=null;_gameServerReadOnly=readOnly;_gameServerSelector=controller;
     }
     private void OpenCgosGameServerSelector()
     {

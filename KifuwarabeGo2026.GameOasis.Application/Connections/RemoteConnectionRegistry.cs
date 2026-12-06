@@ -17,6 +17,12 @@ public sealed class RemoteConnectionRegistry : IDisposable
     }
     public bool IsBusy(string id) => _slots.TryGetValue(id,out var slot) &&
         (slot.StopTask is { IsCompleted: false } || slot.Activity().IsRunning);
+
+    public void Unregister(string id)
+    {
+        if (IsBusy(id)) throw new InvalidOperationException("Connection is still active.");
+        if (_slots.Remove(id, out var slot)) slot.Dispose();
+    }
     public bool CanStart(string id) => !_disposed && _slots.TryGetValue(id, out var slot) && slot.StopTask is not { IsCompleted: false } && !slot.Activity().IsRunning;
     public string Started(string id, RemoteConnectionInfo info)
     {
@@ -51,6 +57,7 @@ public sealed class RemoteConnectionRegistry : IDisposable
         if (_disposed) return; _disposed = true;
         foreach (var slot in _slots.Values)
             try { slot.Dispose(); } catch (Exception error) { slot.StopError = error.GetType().Name; }
+        _slots.Clear();
     }
     private sealed class Slot(Func<RemoteConnectionActivity> activity, Func<Task> stop, Action dispose)
     {

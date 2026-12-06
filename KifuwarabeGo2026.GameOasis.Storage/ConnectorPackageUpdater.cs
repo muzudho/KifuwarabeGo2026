@@ -13,19 +13,13 @@ using KifuwarabeGo2026.GameOasis.Application.Catalogs;
 
 public sealed record ConnectorRelease(string Version, string ArchiveUrl, string HashUrl);
 
-/// <summary>Downloads known publishers only; installs immutable packages without touching user-selected folders.</summary>
+/// <summary>Downloads from the registered publisher and installs each version in its own directory.</summary>
 public sealed class ConnectorPackageUpdater(HttpClient client)
 {
-    public static bool Supports(string id) => Source(id) is not null;
-    private static (string Repository, string Prefix, string Package)? Source(string id) => id switch
-    {
-        ConnectorRegistrationCatalog.CgosId => ("muzudho/KifuwarabeGo2026", "cgos-connector-v", "CGOS-Connector"),
-        "io.github.muzudho.oasisshogi.connectors.csa" => ("muzudho/OasisShogi", "csa-connector-v", "CSA-Connector"),
-        _ => null,
-    };
+    public static bool Supports(ConnectorRegistration registration) => ConnectorUpdateSources.ForRegistration(registration) is not null;
     public async Task<ConnectorRelease?> FindLatestAsync(ConnectorRegistration registration, CancellationToken cancellation = default)
     {
-        var source = Source(registration.Id) ?? throw new InvalidOperationException("このコネクターの自動更新元は未登録です。");
+        var source = ConnectorUpdateSources.ForRegistration(registration) ?? throw new InvalidOperationException("このコネクターの自動更新元は未登録です。");
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{source.Repository}/releases?per_page=100");
         request.Headers.UserAgent.ParseAdd("GameOasis-ConnectorUpdater/1.0");
         using var response = await client.SendAsync(request, cancellation).ConfigureAwait(false);
@@ -38,9 +32,9 @@ public sealed class ConnectorPackageUpdater(HttpClient client)
         {
             if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean()) continue;
             var tag = release.GetProperty("tag_name").GetString() ?? "";
-            if (!tag.StartsWith(source.Prefix, StringComparison.Ordinal) || !Version.TryParse(tag[source.Prefix.Length..], out var version)) continue;
+            if (!tag.StartsWith(source.TagPrefix, StringComparison.Ordinal) || !Version.TryParse(tag[source.TagPrefix.Length..], out var version)) continue;
             if (version <= Version.Parse(registration.Version) || latest is not null && version <= Version.Parse(latest.Version)) continue;
-            var name = $"{source.Package}-v{version}-win-x64.zip";
+            var name = $"{source.PackageName}-v{version}-win-x64.zip";
             var assets = release.GetProperty("assets").EnumerateArray().ToArray();
             string? Url(string assetName) => assets.FirstOrDefault(a => a.GetProperty("name").GetString() == assetName) is { ValueKind: JsonValueKind.Object } asset
                 ? asset.GetProperty("browser_download_url").GetString() : null;
@@ -55,9 +49,11 @@ public sealed class ConnectorPackageUpdater(HttpClient client)
 
     public async Task<ConnectorRegistration> InstallAsync(ConnectorRegistration previous, ConnectorRelease release, string packagesRoot, CancellationToken cancellation = default)
     {
-        var source = Source(previous.Id) ?? throw new InvalidOperationException("更新元がありません。");
+        var source = ConnectorUpdateSources.ForRegistration(previous) ?? throw new InvalidOperationException("更新元がありません。");
         if (!TrustedAsset(release.ArchiveUrl, source.Repository) || !TrustedAsset(release.HashUrl, source.Repository) ||
             !Version.TryParse(release.Version, out var version) || version <= Version.Parse(previous.Version)) throw new InvalidDataException("更新情報が不正です。");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(previous.Id, @"\A[A-Za-z0-9._-]{1,160}\z") || previous.Id is "." or "..")
+            throw new InvalidDataException("コネクター ID が不正です。");
         var directory = Path.Combine(Path.GetFullPath(packagesRoot), previous.Id, version + "-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         // A unique owned directory; remove it only if installation fails. Never modify the old package.
@@ -107,7 +103,9 @@ public sealed class ConnectorPackageUpdater(HttpClient client)
             var installed = ConnectorManifestFile.LoadForExecutable(Path.Combine(unpacked, executableName));
             if (installed.Id != previous.Id || installed.Protocol != previous.Protocol || installed.Transport != previous.Transport || installed.Version != release.Version)
                 throw new InvalidDataException("更新パッケージの ID・バージョン・通信方式が一致しません。");
-            File.Delete(archive); return installed;
+            if (installed.UpdateSource is not null && installed.UpdateSource != source)
+                throw new InvalidDataException("更新元が変更されました。新しい配布元を使う場合は手動で登録してください。");
+            File.Delete(archive); return installed with { UpdateSource = source };
         }
         catch { Directory.Delete(directory, recursive: true); throw; }
     }

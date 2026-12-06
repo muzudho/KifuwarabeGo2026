@@ -12,11 +12,11 @@ using KifuwarabeGo2026.GameOasis.Storage;
 public partial class Game1
 {
     private Task<ConnectorRegistration?>? _connectorUpdate;
-    private string _connectorUpdateId = "";
+    private ConnectorRegistration? _connectorUpdateSource;
     private void StartConnectorUpdate(ConnectorRegistration selected)
     {
         if (_connectorUpdate is not null || IsConnectorBusy(selected.Id)) return;
-        _connectorUpdateId = selected.Id;
+        _connectorUpdateSource = selected;
         _connectorRegistrationMessage = selected.DisplayName + " の更新を確認・ダウンロードしています…";
         _connectorUpdate = Task.Run(async () =>
         {
@@ -33,17 +33,17 @@ public partial class Game1
         {
             var installed = task.GetAwaiter().GetResult();
             if (installed is null) _connectorRegistrationMessage = "最新バージョンです。";
-            else if (IsConnectorBusy(_connectorUpdateId) || !_lobbyGuiController.Connectors!.Registrations.Any(item => item.Id == _connectorUpdateId))
+            else if (IsConnectorBusy(installed.Id) || !_lobbyGuiController.Connectors!.Registrations.Contains(_connectorUpdateSource!))
                 _connectorRegistrationMessage = "接続状態・登録が変更されたため切替を中止しました。接続を終了して再試行してください。";
             else
             {
-                _lobbyGuiController.Connectors.Register(installed);
+                SwitchConnectorRegistration(installed);
                 _connectorRegistrationMessage = installed.DisplayName + " を v" + installed.Version + " に更新しました。";
                 RefreshConnectorRegistration();
             }
         }
         catch (Exception error)
         { _connectorRegistrationMessage = "更新できませんでした（登録は保持）：" + error.Message; }
-        finally { _connectorUpdate = null; }
+        finally { _connectorUpdate = null; _connectorUpdateSource = null; }
     }
 }

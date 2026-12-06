@@ -66,7 +66,7 @@ public partial class Game1
     }
     private void ReturnToLobbyWithConnections()
     {
-        _gameServerSelector=null;_gameServerReadOnly=null;
+        ClearGameServerSelector();
         CloseConnectorModuleViews(); _isConnectionsOpen = false;
         _connectionToStop = null; _cgosMatchNotificationMode = CgosMatchNotificationMode.None;
         _session.ReturnToLobbyKeepingConnections(); _lobbyInput.OpenHome();

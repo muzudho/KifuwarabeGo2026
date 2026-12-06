@@ -1,11 +1,14 @@
 namespace KifuwarabeGo2026.GameOasis.Application.Catalogs;
 
+public sealed record ConnectorUpdateSource(string Repository, string TagPrefix, string PackageName);
+
 public sealed record ConnectorRegistration(string Id, string DisplayName, string Protocol)
 {
     public string Version { get; init; } = "1.0.0";
     public string Transport { get; init; } = "game-oasis.cgos-stdio.v1";
     public string ExecutablePath { get; init; } = "";
     public string ManifestPath { get; init; } = "";
+    public ConnectorUpdateSource? UpdateSource { get; init; }
 }
 
 public interface IConnectorRegistrationStore

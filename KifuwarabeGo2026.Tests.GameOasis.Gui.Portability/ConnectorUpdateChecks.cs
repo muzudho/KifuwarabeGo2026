@@ -30,7 +30,27 @@ internal static class ConnectorUpdateChecks
             Require(installed.Version == "1.1.0" && File.Exists(installed.ExecutablePath), "download and validate immutable package");
             Require(File.ReadAllText(oldExe) == "old-package", "preserve original package");
             Require(await updater.FindLatestAsync(installed) is null, "already latest does not downgrade");
-            Require(!ConnectorPackageUpdater.Supports("third.party"), "unknown publisher has no automatic update");
+            Require(!ConnectorPackageUpdater.Supports(new ConnectorRegistration("third.party", "Other", "Other")), "unknown publisher has no automatic update");
+            var optedIn = Path.Combine(root, "opted-in");
+            Directory.CreateDirectory(optedIn);
+            var thirdPartyExe = Path.Combine(optedIn, "connector.exe");
+            File.WriteAllText(thirdPartyExe, "fixture");
+            File.WriteAllText(Path.Combine(optedIn, "connector.json"), JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, id = "third.party", displayName = "Third party", protocol = "Example",
+                transport = "game-oasis.example-stdio.v1", version = "1.0.0", executable = "connector.exe",
+                updateSource = new { repository = "publisher/ThirdParty", tagPrefix = "example-v", packageName = "Example" }
+            }));
+            var thirdParty = ConnectorManifestFile.LoadForExecutable(thirdPartyExe);
+            using var thirdPartyHandler = new Fixture("third.party", "Example", "publisher/ThirdParty", "example-v", "Example");
+            using var thirdPartyClient = new HttpClient(thirdPartyHandler);
+            var thirdPartyUpdater = new ConnectorPackageUpdater(thirdPartyClient);
+            Require(ConnectorPackageUpdater.Supports(thirdParty), "a new protocol can opt in through its manifest");
+            var thirdPartyRelease = await thirdPartyUpdater.FindLatestAsync(thirdParty) ?? throw new Exception("Expected manifest-driven update");
+            var thirdPartyInstalled = await thirdPartyUpdater.InstallAsync(thirdParty, thirdPartyRelease, Path.Combine(root, "third-party"));
+            Require(thirdPartyInstalled.UpdateSource == thirdParty.UpdateSource, "an older manifest preserves the registered update publisher");
+            thirdPartyHandler.ChangePublisher = true;
+            await Reject(() => thirdPartyUpdater.InstallAsync(thirdParty, thirdPartyRelease, Path.Combine(root, "changed-source")), "reject publisher change in an update");
             handler.BadHash = true;
             await Reject(() => updater.InstallAsync(previous, release, Path.Combine(root, "bad-hash")), "reject damaged download");
             handler.BadHash = false; handler.Traversal = true;
@@ -71,11 +91,13 @@ internal static class ConnectorUpdateChecks
     private static void Require(bool value, string name) { if (!value) throw new Exception("FAIL: " + name); }
     private static async Task Reject(Func<Task> operation, string name)
     { try { await operation(); } catch (Exception error) when (error is InvalidDataException or HttpRequestException) { return; } throw new Exception("FAIL: " + name); }
-    private sealed class Fixture : HttpMessageHandler
+    private sealed class Fixture(
+        string id = ConnectorRegistrationCatalog.CgosId, string protocol = "CGOS",
+        string repository = "muzudho/KifuwarabeGo2026", string prefix = "cgos-connector-v", string package = "CGOS-Connector") : HttpMessageHandler
     {
-        public bool BadHash, Traversal, WrongId, Failure;
-        private const string Base = "https://github.com/muzudho/KifuwarabeGo2026/releases/download/cgos-connector-v1.1.0/";
-        private const string Zip = "CGOS-Connector-v1.1.0-win-x64.zip";
+        public bool BadHash, Traversal, WrongId, Failure, ChangePublisher;
+        private string AssetBase => $"https://github.com/{repository}/releases/download/{prefix}1.1.0/";
+        private string Zip => $"{package}-v1.1.0-win-x64.zip";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (Failure) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
@@ -86,7 +108,12 @@ internal static class ConnectorUpdateChecks
                 {
                     void Entry(string name, string content) { var entry = zip.CreateEntry(name); entry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero); using var output = new StreamWriter(entry.Open()); output.Write(content); }
                     Entry("connector.exe", "fake executable never launched");
-                    Entry("connector.json", JsonSerializer.Serialize(new { schemaVersion = 1, id = WrongId ? "different.id" : ConnectorRegistrationCatalog.CgosId, displayName = "CGOS", version = "1.1.0", executable = "connector.exe", protocol = "CGOS", transport = "game-oasis.cgos-stdio.v1" }));
+                    Entry("connector.json", JsonSerializer.Serialize(new
+                    {
+                        schemaVersion = 1, id = WrongId ? "different.id" : id, displayName = protocol, version = "1.1.0",
+                        executable = "connector.exe", protocol, transport = $"game-oasis.{protocol.ToLowerInvariant()}-stdio.v1",
+                        updateSource = ChangePublisher ? new { repository = "different/publisher", tagPrefix = prefix, packageName = package } : null
+                    }));
                     if (Traversal) Entry("../escape.txt", "escape");
                 }
                 archive = memory.ToArray();
@@ -94,9 +121,10 @@ internal static class ConnectorUpdateChecks
             HttpContent content;
             if (request.RequestUri!.Host == "api.github.com")
             {
+                Require(request.RequestUri.AbsolutePath == $"/repos/{repository}/releases", "discover releases at the registered repository");
                 object Release(string tag, bool draft = false, bool preview = false, bool assets = true) => new { draft, prerelease = preview, tag_name = tag,
-                    assets = assets ? new[] {new { name = Zip, browser_download_url = Base + Zip }, new { name = Zip + ".sha256", browser_download_url = Base + Zip + ".sha256" }} : [] };
-                content = new StringContent(JsonSerializer.Serialize(new[] { Release("v4.4.0"), Release("cgos-connector-v9.0.0", preview: true), Release("cgos-connector-v8.0.0", draft: true), Release("cgos-connector-v7.0.0", assets: false), Release("cgos-connector-v1.1.0") }));
+                    assets = assets ? new[] {new { name = Zip, browser_download_url = AssetBase + Zip }, new { name = Zip + ".sha256", browser_download_url = AssetBase + Zip + ".sha256" }} : [] };
+                content = new StringContent(JsonSerializer.Serialize(new[] { Release("v4.4.0"), Release(prefix + "9.0.0", preview: true), Release(prefix + "8.0.0", draft: true), Release(prefix + "7.0.0", assets: false), Release(prefix + "1.1.0") }));
             }
             else if (request.RequestUri.AbsolutePath.EndsWith(".sha256")) content = new StringContent((BadHash ? new string('0', 64) : Convert.ToHexString(SHA256.HashData(archive))) + "  " + Zip);
             else content = new ByteArrayContent(archive);

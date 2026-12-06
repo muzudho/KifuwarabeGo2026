@@ -95,11 +95,12 @@ public partial class Game1 : Game
     private void RefreshConnectorRegistration()
     {
         LoadConnectorGuiModules();
+        var bundledScreenNeeded = _lobbyGuiController.Connectors?.Cgos is { } cgos && !_connectorModules.ContainsKey(cgos.Id);
         _lobbyInput.SetCatalog(new[] {
             new LobbyHomeItem(LobbyHomeTarget.Connections, "接続状況", "接続を保ったまま切り替え・対局を見る・切断", LobbyHomeAccent.Platform),
             new LobbyHomeItem(LobbyHomeTarget.AnotherLobby, "別のロビーを開く", "登録情報をコピーした別設定で開発・操作", LobbyHomeAccent.Platform),
-        }.Concat(LobbyHomePresenter.Catalog.Where(item => item.Target != LobbyHomeTarget.OnlineMatch || IsCgosConnectorRegistered)).Concat(
-            (_lobbyGuiController.Connectors?.Registrations ?? []).Where(item=>item.Protocol!="CGOS").Select(item=>
+        }.Concat(LobbyHomePresenter.Catalog.Where(item => item.Target != LobbyHomeTarget.OnlineMatch || bundledScreenNeeded)).Concat(
+            (_lobbyGuiController.Connectors?.Registrations ?? []).Where(item=>item.Protocol!="CGOS" || _connectorModules.ContainsKey(item.Id)).Select(item=>
                 new LobbyHomeItem(LobbyHomeTarget.Connector, _connectorModules.TryGetValue(item.Id,out var module)?module.Title:item.DisplayName,
                     _connectorModules.TryGetValue(item.Id,out var loaded)?loaded.Caption:"外部コネクター",LobbyHomeAccent.Formal,item.Id))).ToArray());
     }
@@ -124,7 +125,7 @@ public partial class Game1 : Game
             {
                 var selected = registrations[Math.Clamp(_connectorSelectedIndex, 0, registrations.Count - 1)];
                 if (IsConnectorBusy(selected.Id)) _connectorRegistrationMessage = selected.DisplayName + " の接続を終了してから更新してください。";
-                else if (KifuwarabeGo2026.GameOasis.Storage.ConnectorPackageUpdater.Supports(selected.Id)) StartConnectorUpdate(selected);
+                else if (KifuwarabeGo2026.GameOasis.Storage.ConnectorPackageUpdater.Supports(selected)) StartConnectorUpdate(selected);
                 else _connectorRegistrationMessage = "このコネクターの自動更新元は未登録です。";
                 return;
             }
@@ -138,7 +139,7 @@ public partial class Game1 : Game
                 if (executable is null) return;
                 var entry = KifuwarabeGo2026.GameOasis.Storage.ConnectorManifestFile.LoadForExecutable(executable);
                 if (IsConnectorBusy(entry.Id)) { _connectorRegistrationMessage = entry.DisplayName + " の接続を終了してから登録先を変更してください。"; return; }
-                _lobbyGuiController.Connectors.Register(entry);
+                SwitchConnectorRegistration(entry);
                 _connectorSelectedIndex = _lobbyGuiController.Connectors.Registrations.ToList().FindIndex(item => item.Id == entry.Id);
                 _connectorRegistrationMessage = entry.DisplayName + " v" + entry.Version + " を登録しました。";
             }
@@ -153,12 +154,14 @@ public partial class Game1 : Game
                 if (IsConnectorBusy(selected.Id))
                 { _connectorRegistrationMessage = selected.DisplayName + " の接続を終了してから削除してください。"; return; }
                 _lobbyGuiController.Connectors!.Remove(registrations[Math.Clamp(_connectorSelectedIndex, 0, registrations.Count - 1)].Id);
+                UnloadConnectorGuiModule(selected.Id);
+                _connectorModuleErrors.Remove(selected.Id);
                 _connectorSelectedIndex = Math.Max(0, Math.Min(_connectorSelectedIndex, _lobbyGuiController.Connectors.Registrations.Count - 1));
                 _connectorRegistrationMessage = "登録から削除しました。接続設定は保存されています。";
             }
             RefreshConnectorRegistration();
         }
-        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
             _connectorRegistrationMessage = "登録を変更できませんでした：" + error.Message;
             GuiOperationLog.App("Connector registration rejected", error.Message);
@@ -7541,6 +7544,9 @@ public partial class Game1 : Game
             Deactivated -= OnGameDeactivated;
             _localMatchProcessLaunch?.Dispose();
             _remoteConnections.Dispose();
+            foreach (var (id, lifetime) in _connectorModuleLifetimes) ReleaseConnectorGuiModule(id, lifetime);
+            _connectorModules.Clear();
+            _connectorModuleLifetimes.Clear();
             _gameOasisComposition?.Dispose();
             _playingScene.Dispose();
             _upcomingMatchChimeInstance?.Dispose();

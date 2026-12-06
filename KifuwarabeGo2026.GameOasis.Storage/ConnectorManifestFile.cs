@@ -20,7 +20,7 @@ public static class ConnectorManifestFile
         Manifest? data;
         try { data = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(manifest), new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
         catch (JsonException error) { throw new InvalidDataException("Invalid connector.json. Register the package again after correcting it.", error); }
-        if (data is null || data.SchemaVersion != 1 || string.IsNullOrWhiteSpace(data.Id) || data.Id.Length > 160 ||
+        if (data is null || data.SchemaVersion != 1 || string.IsNullOrWhiteSpace(data.Id) || data.Id.Length > 160 || data.Id is "." or ".." ||
             !Regex.IsMatch(data.Id, @"\A[A-Za-z0-9._-]+\z") || string.IsNullOrWhiteSpace(data.DisplayName) ||
             data.DisplayName.Length > 160 || data.DisplayName.IndexOfAny(['\r', '\n']) >= 0 ||
             !System.Version.TryParse(data.Version, out _) || !Regex.IsMatch(data.Protocol ?? "", @"\A[A-Za-z][A-Za-z0-9._-]{0,63}\z") ||
@@ -29,9 +29,14 @@ public static class ConnectorManifestFile
         if (string.IsNullOrWhiteSpace(data.Executable) || data.Executable.Contains('\\') || data.Executable.Contains('/') ||
             data.Executable.Contains(':') || !string.Equals(data.Executable, Path.GetFileName(executable), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("The manifest executable must match the selected .exe in the same folder.");
+        if (data.UpdateSource is not null && !ConnectorUpdateSources.IsValid(data.UpdateSource))
+            throw new InvalidDataException("Invalid GitHub update source in connector.json.");
         return new(data.Id, data.DisplayName, data.Protocol!)
-        { Version = data.Version, Transport = data.Transport!, ExecutablePath = executable, ManifestPath = manifest };
+        {
+            Version = data.Version, Transport = data.Transport!, ExecutablePath = executable,
+            ManifestPath = manifest, UpdateSource = data.UpdateSource
+        };
     }
     private sealed record Manifest(int SchemaVersion, string Id, string DisplayName, string Version,
-        string Executable, string Protocol, string Transport);
+        string Executable, string Protocol, string Transport, ConnectorUpdateSource? UpdateSource);
 }

@@ -27,6 +27,8 @@ internal static class Program
         if (args is ["--remote-sessions"]) { RemoteSessionChecks.Run().GetAwaiter().GetResult(); return 0; }
         if (args is ["--registration-probe-fixture", var marker]) { File.WriteAllText(marker, "unexpected engine launch"); return 0; }
         if (args is ["--connector-busy"]) { ConnectorBusyChecks.Run().GetAwaiter().GetResult(); return 0; }
+        if (args is ["--connector-reload"]) { ConnectorReloadChecks.Run(); return 0; }
+        if (args is ["--connector-reload", var manifest]) { ConnectorReloadChecks.Run(manifest); return 0; }
         if (args is ["--connector-modules"]) { ConnectorModuleChecks.Run(); return 0; }
         if (args is ["--engine-registration"]) { EngineRegistrationChecks.Run(); return 0; }
         if (args is ["--engine-registration-executable", var engineExecutable]) { EngineRegistrationChecks.Run(engineExecutable); return 0; }
