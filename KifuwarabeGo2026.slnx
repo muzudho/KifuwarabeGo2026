@@ -68,4 +68,5 @@
   <Project Path="OasisGo.Tools.GtpEngineSwitch/OasisGo.Tools.GtpEngineSwitch.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj" />
+  <Project Path="OasisGo.Connectors.Cgos.Gui.Module/OasisGo.Connectors.Cgos.Gui.Module.csproj" />
 </Solution>

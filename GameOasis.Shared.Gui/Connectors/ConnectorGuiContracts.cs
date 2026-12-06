@@ -18,6 +18,7 @@ public sealed record ConnectorConnectionInfo(string Connector, string Game, stri
 /// <summary>Services supplied by the platform; modules own their game and protocol.</summary>
 public sealed class ConnectorGuiContext
 {
+    public Func<Type, object?>? GetService { get; init; }
     public required Func<StationeryDrawingTools> Drawing { get; init; }
     public required Action DrawBackground { get; init; }
     public required IClipboardService Clipboard { get; init; }

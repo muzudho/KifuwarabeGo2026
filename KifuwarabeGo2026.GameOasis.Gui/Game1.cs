@@ -26,7 +26,6 @@ using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.EditTournamentRule;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.BoardAndReview;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.SelectEntry;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.EntryProfiles;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.CgosMatchNotification;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.EditEntryProfile;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.HeadUpDisplay;
 using StationeryUI.MonoGame.Controls.SinglelineTextUnderline;
@@ -95,12 +94,12 @@ public partial class Game1 : Game
     private void RefreshConnectorRegistration()
     {
         LoadConnectorGuiModules();
-        var bundledScreenNeeded = _lobbyGuiController.Connectors?.Cgos is { } cgos && !_connectorModules.ContainsKey(cgos.Id);
+        var cgos = _lobbyGuiController.Connectors?.Cgos;
         _lobbyInput.SetCatalog(new[] {
             new LobbyHomeItem(LobbyHomeTarget.Connections, "接続状況", "接続を保ったまま切り替え・対局を見る・切断", LobbyHomeAccent.Platform),
             new LobbyHomeItem(LobbyHomeTarget.AnotherLobby, "別のロビーを開く", "登録情報をコピーした別設定で開発・操作", LobbyHomeAccent.Platform),
-        }.Concat(LobbyHomePresenter.Catalog.Where(item => item.Target != LobbyHomeTarget.OnlineMatch || bundledScreenNeeded)).Concat(
-            (_lobbyGuiController.Connectors?.Registrations ?? []).Where(item=>item.Protocol!="CGOS" || _connectorModules.ContainsKey(item.Id)).Select(item=>
+        }.Concat(LobbyHomePresenter.Catalog.Where(item => item.Target != LobbyHomeTarget.OnlineMatch || cgos is not null)).Concat(
+            (_lobbyGuiController.Connectors?.Registrations ?? []).Where(item=>item.Protocol!="CGOS" || item.Id!=cgos?.Id).Select(item=>
                 new LobbyHomeItem(LobbyHomeTarget.Connector, _connectorModules.TryGetValue(item.Id,out var module)?module.Title:item.DisplayName,
                     _connectorModules.TryGetValue(item.Id,out var loaded)?loaded.Caption:"外部コネクター",LobbyHomeAccent.Formal,item.Id))).ToArray());
     }
@@ -435,7 +434,7 @@ public partial class Game1 : Game
     protected override void LoadContent()
     {
         _windowIconService.TryApply(Window.Handle);
-        _presentationServices = GoPresentationFactory.Create(GraphicsDevice, Content, _textRasterizer);
+        _presentationServices = GoPresentationFactory.Create(GraphicsDevice, Content, _textRasterizer, () => CgosUi);
         TryInitializeOptionalAudio(() =>
         {
             _placeStoneSound = CreatePlaceStoneSound();
@@ -1025,14 +1024,7 @@ public partial class Game1 : Game
                 {
                 _presentationServices.Presentation.Draw(_session, backgroundMousePosition);
                 }
-                else if (_session.CgosConnectionFlowKind is CgosConnectionFlowKind.Watching or CgosConnectionFlowKind.Result)
-                {
-                _presentationServices.Presentation.DrawCgosWatch(_session, _cgosGameObservation, backgroundMousePosition);
-                }
-                else if (_session.CgosConnectionFlowKind == CgosConnectionFlowKind.ConnectionStart)
-                {
-                _presentationServices.Presentation.DrawCgosLogin(_session, backgroundMousePosition);
-                }
+                else CgosModule?.Draw(backgroundMousePosition);
             }
         }
         else
@@ -1055,7 +1047,7 @@ public partial class Game1 : Game
                 (float)Math.Clamp(notificationAge.TotalSeconds / CgosMatchFadeSeconds, 0d, 1d);
             var buttonsEnabled =
                 notificationAge.TotalSeconds >= CgosMatchButtonDelaySeconds;
-            CgosMatchNotification.Default.Draw(
+            CgosUi?.Notification.Draw(
                 _presentationServices.Stationery,
                 Mouse.GetState().Position,
                 _cgosMatchNotificationMode == CgosMatchNotificationMode.Deferred,
@@ -1616,23 +1608,23 @@ public partial class Game1 : Game
 
                 if (_session.IsCgosAdminPlayerSelectionDialogOpen)
                 {
-                    if (CgosLoginPage.Default.PlayerDialogCancelButton.IsHit(point))
+                    if (CgosUi!.LoginPage.PlayerDialogCancelButton.IsHit(point))
                     {
                         _session.CancelCgosAdminPlayerSelectionDialog();
                     }
-                    else if (CgosLoginPage.Default.PlayerDialogSelectButton.IsHit(point))
+                    else if (CgosUi!.LoginPage.PlayerDialogSelectButton.IsHit(point))
                     {
                         _session.CommitCgosAdminPlayerSelectionDialog();
                     }
-                    else if (CgosLoginPage.Default.PlayerDialogPreviousButton.IsHit(point))
+                    else if (CgosUi!.LoginPage.PlayerDialogPreviousButton.IsHit(point))
                     {
                         _session.MoveCgosAdminPlayerSelectionPage(-1);
                     }
-                    else if (CgosLoginPage.Default.PlayerDialogNextButton.IsHit(point))
+                    else if (CgosUi!.LoginPage.PlayerDialogNextButton.IsHit(point))
                     {
                         _session.MoveCgosAdminPlayerSelectionPage(1);
                     }
-                    else if (CgosLoginRenderer.GetCgosAdminPlayerDialogItemHit(point, _session) is { } playerIndex)
+                    else if (CgosUi!.GetCgosAdminPlayerDialogItemHit(point, _session) is { } playerIndex)
                     {
                         _session.SelectCgosAdminPlayerDialogItem(playerIndex);
                     }
@@ -1694,7 +1686,7 @@ public partial class Game1 : Game
                 }
 
                 if (_session.CgosConnectionFlowKind == CgosConnectionFlowKind.Watching &&
-                    CgosWatchPage.Default.LeaveViewButton.IsHit(point))
+                    CgosUi!.WatchPage.LeaveViewButton.IsHit(point))
                 {
                     RestoreCgosMatchNotificationAfterLeavingView();
                     _session.ReturnToCgosConnectionScreen();
@@ -1704,7 +1696,7 @@ public partial class Game1 : Game
 
                 if (_session.CgosConnectionFlowKind == CgosConnectionFlowKind.Result)
                 {
-                    var cgosWatchingScreen = CgosWatchPage.Default;
+                    var cgosWatchingScreen = CgosUi!.WatchPage;
                     if (cgosWatchingScreen.ReviewButton.IsHit(point))
                     {
                         StartReviewingCgosResult();
@@ -1758,11 +1750,11 @@ public partial class Game1 : Game
                 {
                     if (_session.IsCgosPracticeResignConfirmationPending)
                     {
-                        if (CgosLoginPage.Default.PracticeResignCancelButton.IsHit(point))
+                        if (CgosUi!.LoginPage.PracticeResignCancelButton.IsHit(point))
                         {
                             _session.CancelCgosPracticeResignConfirmation();
                         }
-                        else if (CgosLoginPage.Default.PracticeResignConfirmButton.IsHit(point))
+                        else if (CgosUi!.LoginPage.PracticeResignConfirmButton.IsHit(point))
                         {
                             SendCgosPracticeUnexpectedGameResign();
                         }
@@ -1786,7 +1778,7 @@ public partial class Game1 : Game
                     {
                         // Password visibility changes without moving the text-edit caret.
                     }
-                    else if (CgosLoginRenderer.GetCgosCredentialFieldHit(point) is { } credential &&
+                    else if (CgosUi!.GetCgosCredentialFieldHit(point) is { } credential &&
                         (credential.Stone == GoStone.Black || _session.IsCgosPlayer2InputEnabled))
                     {
                         BeginOrMoveCgosCredentialEdit(point, credential.Stone, credential.Field);
@@ -1794,103 +1786,103 @@ public partial class Game1 : Game
                     else
                     {
                         EndCgosCredentialEdit();
-                        CgosLoginPage.Default.UpdateGameInProgressButtons(_session.IsCgosGameInProgress, _session.IsCgosPracticeUnexpectedGameInProgress);
-                        if (CgosLoginPage.Default.LobbyButton.IsHit(point)) ReturnToLobbyWithConnections();
-                        else if (CgosLoginPage.Default.BackButton.IsHit(point))
+                        CgosUi!.LoginPage.UpdateGameInProgressButtons(_session.IsCgosGameInProgress, _session.IsCgosPracticeUnexpectedGameInProgress);
+                        if (CgosUi!.LoginPage.LobbyButton.IsHit(point)) ReturnToLobbyWithConnections();
+                        else if (CgosUi!.LoginPage.BackButton.IsHit(point))
                         {
                             _session.ReturnToCgosConnectionProfiles();OpenCgosGameServerSelector();
                         }
-                        else if (CgosLoginRenderer.GetCgosPlayer2InputCheckHit(point, !_session.IsCgosWhiteConnectionRunning))
+                        else if (CgosUi!.GetCgosPlayer2InputCheckHit(point, !_session.IsCgosWhiteConnectionRunning))
                         {
                             _session.ToggleCgosPlayer2Input();
                         }
-                        else if (CgosLoginRenderer.GetCgosAdminInputCheckHit(point, !_session.IsCgosAdminRunning))
+                        else if (CgosUi!.GetCgosAdminInputCheckHit(point, !_session.IsCgosAdminRunning))
                         {
                             _session.ToggleCgosAdminInput();
                         }
-                        else if (CgosLoginRenderer.GetCgosConnectionEngineSelectButtonHit(point, _session) is { } engineStone)
+                        else if (CgosUi!.GetCgosConnectionEngineSelectButtonHit(point, _session) is { } engineStone)
                         {
                             _session.OpenCgosPlayerSelectionDialog(engineStone);
                         }
                         else if (_session.IsCgosAdminInputEnabled &&
                                  _session.CgosConnectionProfiles.Count > 0 &&
-                                 CgosLoginPage.Default.AdminConnectButton.IsHit(point))
+                                 CgosUi!.LoginPage.AdminConnectButton.IsHit(point))
                         {
                             ToggleCgosAdminProcess();
                         }
                         else if (_session.IsCgosAdminInputEnabled &&
                                  _session.IsCgosAdminRunning &&
-                                 CgosLoginPage.Default.AdminWhoButton.IsHit(point))
+                                 CgosUi!.LoginPage.AdminWhoButton.IsHit(point))
                         {
                             SendCgosAdminCommand("who");
                         }
                         else if (_session.IsCgosAdminInputEnabled &&
-                                 CgosLoginPage.Default.AdminWhitePlayerButton.IsHit(point))
+                                 CgosUi!.LoginPage.AdminWhitePlayerButton.IsHit(point))
                         {
                             _session.OpenCgosAdminPlayerSelectionDialog(GoStone.White);
                         }
                         else if (_session.IsCgosAdminInputEnabled &&
-                                 CgosLoginPage.Default.AdminBlackPlayerButton.IsHit(point))
+                                 CgosUi!.LoginPage.AdminBlackPlayerButton.IsHit(point))
                         {
                             _session.OpenCgosAdminPlayerSelectionDialog(GoStone.Black);
                         }
-                        else if (_session.CanSendCgosAdminMatch && CgosLoginPage.Default.AdminMatchButton.IsHit(point))
+                        else if (_session.CanSendCgosAdminMatch && CgosUi!.LoginPage.AdminMatchButton.IsHit(point))
                         {
                             SendSelectedCgosAdminMatch();
                         }
-                        else if (_session.CanSendCgosAdminMatch && CgosLoginPage.Default.AdminSwapButton.IsHit(point))
+                        else if (_session.CanSendCgosAdminMatch && CgosUi!.LoginPage.AdminSwapButton.IsHit(point))
                         {
                             _session.SwapCgosAdminPlayers();
                         }
-                        else if (!string.IsNullOrWhiteSpace(_session.CgosAdminLogDirectory) && CgosLoginPage.Default.AdminCodeButton.IsHit(point))
+                        else if (!string.IsNullOrWhiteSpace(_session.CgosAdminLogDirectory) && CgosUi!.LoginPage.AdminCodeButton.IsHit(point))
                         {
                             OpenCgosAdminLog();
                         }
-                        else if (!string.IsNullOrWhiteSpace(_session.CgosAdminLogDirectory) && CgosLoginPage.Default.AdminTailButton.IsHit(point))
+                        else if (!string.IsNullOrWhiteSpace(_session.CgosAdminLogDirectory) && CgosUi!.LoginPage.AdminTailButton.IsHit(point))
                         {
                             TailCgosAdminLog();
                         }
                         else if (_session.IsCgosGameInProgress &&
                                  _session.IsCgosBlackConnectionRunning &&
-                                 CgosLoginPage.Default.BlackResignButton.IsHit(point))
+                                 CgosUi!.LoginPage.BlackResignButton.IsHit(point))
                         {
                             SendCgosPlayerResign(GoStone.Black);
                         }
                         else if (_session.IsCgosPlayer2InputEnabled &&
                                      _session.IsCgosPracticeUnexpectedGameInProgress &&
                                      _session.IsCgosWhiteConnectionRunning &&
-                                     CgosLoginPage.Default.WhiteResignButton.IsHit(point))
+                                     CgosUi!.LoginPage.WhiteResignButton.IsHit(point))
                         {
                             _session.RequestCgosPracticeResignConfirmation();
                         }
                         else if ((_session.IsCgosBlackConnectionRunning || _session.SelectedCgosBlackEntryProfile is not null) &&
-                                 CgosLoginPage.Default.BlackConnectButton.IsHit(point))
+                                 CgosUi!.LoginPage.BlackConnectButton.IsHit(point))
                         {
                             ToggleCgosPlayerConnectionProcess(GoStone.Black);
                         }
                         else if (_session.IsCgosPlayer2InputEnabled &&
                                  (_session.IsCgosWhiteConnectionRunning || _session.SelectedCgosWhiteGtpEngineProfile is not null) &&
-                                 CgosLoginPage.Default.WhiteConnectButton.IsHit(point))
+                                 CgosUi!.LoginPage.WhiteConnectButton.IsHit(point))
                         {
                             ToggleCgosPlayerConnectionProcess(GoStone.White);
                         }
-                        else if (!string.IsNullOrWhiteSpace(_session.CgosBlackConnectionLogDirectory) && CgosLoginPage.Default.BlackCodeButton.IsHit(point))
+                        else if (!string.IsNullOrWhiteSpace(_session.CgosBlackConnectionLogDirectory) && CgosUi!.LoginPage.BlackCodeButton.IsHit(point))
                         {
                             OpenCgosPlayerConnectionLog(GoStone.Black);
                         }
-                        else if (!string.IsNullOrWhiteSpace(_session.CgosBlackConnectionLogDirectory) && CgosLoginPage.Default.BlackTailButton.IsHit(point))
+                        else if (!string.IsNullOrWhiteSpace(_session.CgosBlackConnectionLogDirectory) && CgosUi!.LoginPage.BlackTailButton.IsHit(point))
                         {
                             TailCgosPlayerConnectionLog(GoStone.Black);
                         }
                         else if (_session.IsCgosPlayer2InputEnabled &&
                                  !string.IsNullOrWhiteSpace(_session.CgosWhiteConnectionLogDirectory) &&
-                                 CgosLoginPage.Default.WhiteCodeButton.IsHit(point))
+                                 CgosUi!.LoginPage.WhiteCodeButton.IsHit(point))
                         {
                             OpenCgosPlayerConnectionLog(GoStone.White);
                         }
                         else if (_session.IsCgosPlayer2InputEnabled &&
                                  !string.IsNullOrWhiteSpace(_session.CgosWhiteConnectionLogDirectory) &&
-                                 CgosLoginPage.Default.WhiteTailButton.IsHit(point))
+                                 CgosUi!.LoginPage.WhiteTailButton.IsHit(point))
                         {
                             TailCgosPlayerConnectionLog(GoStone.White);
                         }
@@ -2275,15 +2267,15 @@ public partial class Game1 : Game
         if (!_session.IsCgosAdminPlayerSelectionDialogOpen)
             return false;
 
-        if (CgosLoginPage.Default.PlayerDialogCancelButton.IsHit(point))
+        if (CgosUi!.LoginPage.PlayerDialogCancelButton.IsHit(point))
             _session.CancelCgosAdminPlayerSelectionDialog();
-        else if (CgosLoginPage.Default.PlayerDialogSelectButton.IsHit(point))
+        else if (CgosUi!.LoginPage.PlayerDialogSelectButton.IsHit(point))
             _session.CommitCgosAdminPlayerSelectionDialog();
-        else if (CgosLoginPage.Default.PlayerDialogPreviousButton.IsHit(point))
+        else if (CgosUi!.LoginPage.PlayerDialogPreviousButton.IsHit(point))
             _session.MoveCgosAdminPlayerSelectionPage(-1);
-        else if (CgosLoginPage.Default.PlayerDialogNextButton.IsHit(point))
+        else if (CgosUi!.LoginPage.PlayerDialogNextButton.IsHit(point))
             _session.MoveCgosAdminPlayerSelectionPage(1);
-        else if (CgosLoginRenderer.GetCgosAdminPlayerDialogItemHit(point, _session) is { } playerIndex)
+        else if (CgosUi!.GetCgosAdminPlayerDialogItemHit(point, _session) is { } playerIndex)
             _session.SelectCgosAdminPlayerDialogItem(playerIndex);
 
         return true;
@@ -3126,7 +3118,7 @@ public partial class Game1 : Game
                     break;
                 case LobbyHomeAction.OpenOnlineMatch:
                     GuiOperationLog.User("Pressed CGOS button", "Navigate from title to CGOS connection selection");
-                    OpenCgosGameServerSelector();
+                    if (_lobbyGuiController.Connectors?.Cgos is { } package) OpenConnectorModule(package.Id);
                     break;
                 case LobbyHomeAction.ManageEngineProfiles:
                     _session.OpenGtpEngineManagementDialog();
@@ -3738,7 +3730,7 @@ public partial class Game1 : Game
             return false;
         }
 
-        if (_session.IsCgosConnectionEditDirty && CgosSelectConnectionPage.Default.EditDiscardButton.IsHit(point))
+        if (_session.IsCgosConnectionEditDirty && CgosUi!.SelectConnectionPage.EditDiscardButton.IsHit(point))
         {
             EndCgosConnectionEditField();
             _cgosConnectionEditTextBox.Clear();
@@ -3747,7 +3739,7 @@ public partial class Game1 : Game
             return true;
         }
 
-        if (CgosSelectConnectionPage.Default.EditSaveButton.IsHit(point))
+        if (CgosUi!.SelectConnectionPage.EditSaveButton.IsHit(point))
         {
             if (_session.IsCgosConnectionEditDirty)
             {
@@ -3757,7 +3749,7 @@ public partial class Game1 : Game
             return true;
         }
 
-        if (CgosLoginRenderer.GetCgosConnectionEditPanelFieldHit(point) is { } field)
+        if (CgosUi!.GetCgosConnectionEditPanelFieldHit(point) is { } field)
         {
             BeginOrMoveCgosConnectionEditField(point, field);
             return true;
@@ -4603,16 +4595,17 @@ public partial class Game1 : Game
 
     private bool TryHandleCgosMatchNotificationClick(Point point)
     {
+        if (CgosUi is null) return false;
         if (_cgosMatchNotificationMode == CgosMatchNotificationMode.None)
             return false;
 
         if (_cgosMatchNotificationMode == CgosMatchNotificationMode.Deferred)
         {
             if (_session.IsCgosWatchingScreen)
-                return CgosMatchNotification.IsDeferredBannerHit(point);
+                return CgosUi!.Notification.IsDeferredBannerHit(point);
 
-            if (!CgosMatchNotification.Default.DeferredWatchButton.IsHit(point))
-                return CgosMatchNotification.IsDeferredBannerHit(point);
+            if (!CgosUi!.Notification.DeferredWatchButton.IsHit(point))
+                return CgosUi!.Notification.IsDeferredBannerHit(point);
 
             OpenNotifiedCgosMatch("Pressed deferred match notification");
             return true;
@@ -4620,15 +4613,15 @@ public partial class Game1 : Game
 
         var buttonsEnabled =
             GetCgosMatchNotificationAge().TotalSeconds >= CgosMatchButtonDelaySeconds;
-        CgosMatchNotification.Default.WatchNowButton.IsEnabled = buttonsEnabled;
-        CgosMatchNotification.Default.WatchLaterButton.IsEnabled = buttonsEnabled;
-        if (CgosMatchNotification.Default.WatchNowButton.IsHit(point))
+        CgosUi!.Notification.WatchNowButton.IsEnabled = buttonsEnabled;
+        CgosUi!.Notification.WatchLaterButton.IsEnabled = buttonsEnabled;
+        if (CgosUi!.Notification.WatchNowButton.IsHit(point))
         {
             OpenNotifiedCgosMatch("Pressed WATCH NOW");
             return true;
         }
 
-        if (CgosMatchNotification.Default.WatchLaterButton.IsHit(point))
+        if (CgosUi!.Notification.WatchLaterButton.IsHit(point))
         {
             DeferCgosMatchNotification("Pressed WATCH LATER");
             return true;
@@ -5093,7 +5086,7 @@ public partial class Game1 : Game
             return false;
         }
 
-        var screen = CgosWatchPage.Default;
+        var screen = CgosUi!.WatchPage;
         if (screen.HumanResignButton.IsHit(point))
         {
             SendCgosPlayerResign(GoStone.Black);

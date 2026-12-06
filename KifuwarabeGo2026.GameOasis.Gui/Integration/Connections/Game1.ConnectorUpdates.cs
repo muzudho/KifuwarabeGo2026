@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using KifuwarabeGo2026.GameOasis.Application.Catalogs;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
+using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Storage;
 
 public partial class Game1
@@ -43,7 +44,15 @@ public partial class Game1
             }
         }
         catch (Exception error)
-        { _connectorRegistrationMessage = "更新できませんでした（登録は保持）：" + error.Message; }
+        {
+            _connectorRegistrationMessage = "更新できませんでした（登録は保持）：" + error.Message;
+            if (_connectorUpdateSource?.Id == ConnectorRegistrationCatalog.CgosId &&
+                _session.UseKind == GoAppUseKind.CgosClient && CgosUi is null)
+            {
+                ReturnToLobbyWithConnections();
+                ShowMessage(_connectorRegistrationMessage, "CGOS コネクター");
+            }
+        }
         finally { _connectorUpdate = null; _connectorUpdateSource = null; }
     }
 }

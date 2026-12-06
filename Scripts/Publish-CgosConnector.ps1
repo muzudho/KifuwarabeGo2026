@@ -23,6 +23,7 @@ $connector = Join-Path $output 'CGOS-Connector'
 Publish-Project 'OasisGo.Connectors.Cgos.Host/OasisGo.Connectors.Cgos.Host.csproj' $connector
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $connector 'connector.json') | ConvertFrom-Json
 if ($manifest.version -ne $version -or -not (Test-Path -LiteralPath (Join-Path $connector $manifest.executable))) { throw 'Connector package is incomplete' }
+if (-not (Test-Path -LiteralPath (Join-Path $connector $manifest.guiModule.assembly) -PathType Leaf)) { throw 'Connector GUI is missing from package' }
 Archive-Package $connector "CGOS-Connector-v$version-win-x64.zip"
 if ($IncludeAllInOne) {
     $all = Join-Path $output 'GameOasis-Go-AllInOne'

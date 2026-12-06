@@ -11,6 +11,7 @@ using KifuwarabeGo2026.GameOasis.Application.Catalogs;
 using KifuwarabeGo2026.GameOasis.Application.Profiles;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
+using OasisGo.Connectors.Cgos.Gui;
 
 public partial class Game1
 {
@@ -21,6 +22,9 @@ public partial class Game1
     private sealed record ModuleLifetime(LoadedConnectorGuiModule Handle, List<string> Connections);
     private IConnectorGuiModule? ActiveConnectorModule => _connectorModules.Values.FirstOrDefault(module=>module.IsOpen);
     private bool IsConnectorModuleOpen => ActiveConnectorModule is not null;
+    private IConnectorGuiModule? CgosModule => _lobbyGuiController.Connectors?.Cgos is { } package
+        ? _connectorModules.GetValueOrDefault(package.Id) : null;
+    private ICgosGuiPresentation? CgosUi => CgosModule as ICgosGuiPresentation;
     private ConnectorConnectionState? _connectorConnectionState;
     private ConnectorConnectionState ConnectorConnections => _connectorConnectionState ??= new(_remoteConnections);
     private bool IsSelectedConnectorBusy => _lobbyGuiController.Connectors?.Registrations.ElementAtOrDefault(_connectorSelectedIndex) is { } selected && IsConnectorBusy(selected.Id);
@@ -37,7 +41,7 @@ public partial class Game1
     {
         foreach(var package in _lobbyGuiController.Connectors?.Registrations ?? [])
         {
-            if(_connectorModules.ContainsKey(package.Id) || string.IsNullOrEmpty(package.ManifestPath))continue;
+            if(_connectorModules.ContainsKey(package.Id))continue;
             try
             {
                 LoadConnectorGuiModule(package);
@@ -49,11 +53,32 @@ public partial class Game1
 
     private static LoadedConnectorGuiModule? ReadConnectorGuiModule(ConnectorRegistration package)
     {
-        if (string.IsNullOrEmpty(package.ManifestPath)) return null;
-        var handle = ConnectorGuiModuleLoader.LoadOwned(package.ManifestPath);
+        var isCgos = package.Id == ConnectorRegistrationCatalog.CgosId;
+        var handle = string.IsNullOrEmpty(package.ManifestPath) ? null :
+            ConnectorGuiModuleLoader.LoadOwned(package.ManifestPath, isCgos ? CgosGuiHost.SharedAssemblies : null);
+        if (handle is null && isCgos && FindBundledCgosGuiManifest() is { } bundled)
+            handle = ConnectorGuiModuleLoader.LoadOwned(bundled, CgosGuiHost.SharedAssemblies);
         if (handle is null || handle.Module.Id == package.Id) return handle;
         handle.Dispose();
         throw new InvalidDataException("Connector GUI identity does not match the registered package.");
+    }
+
+    private static string? FindBundledCgosGuiManifest()
+    {
+        var bundled = Path.Combine(AppContext.BaseDirectory, "Tools", "Cgos", "connector.json");
+        if (File.Exists(bundled)) return bundled;
+#if DEBUG
+        const string configuration = "Debug";
+#else
+        const string configuration = "Release";
+#endif
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (!File.Exists(Path.Combine(directory.FullName, "KifuwarabeGo2026.slnx"))) continue;
+            var development = Path.Combine(directory.FullName, "OasisGo.Connectors.Cgos.Gui.Module", "bin", configuration, "net8.0", "connector.json");
+            if (File.Exists(development)) return development;
+        }
+        return null;
     }
 
     private void LoadConnectorGuiModule(ConnectorRegistration package)
@@ -139,6 +164,9 @@ public partial class Game1
         var registrationId = package.Id;
         return new()
         {
+            GetService = type => type == typeof(CgosGuiHost) && registrationId == ConnectorRegistrationCatalog.CgosId
+                ? new CgosGuiHost(OpenCgosGameServerSelector, OpenCgosConnectionFromModule,
+                    () => ConnectorConnections.IsBusy(registrationId), DrawCgosModule) : null,
             Drawing=()=>_presentationServices!.Stationery, DrawBackground=()=>_presentationServices!.Stationery.DrawBackground(), Clipboard=_clipboardService,
             OpenFile=(title,patterns)=>_fileDialogService.OpenFile(new OpenFileDialogOptions {Title=title,Filters=[new FileDialogFilter("Configuration",patterns)],CheckFileExists=true}),
             Engines=()=>_session.GtpEngineProfiles.Select(e=>new ConnectorEngine(e.Id,e.DisplayName,e.ExecutablePath,e.WorkingDirectoryStr,e.Arguments)).ToArray(),

@@ -22,7 +22,7 @@ using Microsoft.Xna.Framework.Graphics;
 internal static class GoPresentationFactory
 {
     public static GoPresentationServices Create(GraphicsDevice graphicsDevice, ContentManager content,
-        ITextRasterizer textRasterizer)
+        ITextRasterizer textRasterizer, System.Func<ICgosGuiPresentation?> cgosPresentation)
     {
         var canvas = new ScreenCanvas(graphicsDevice, content);
         BoardRenderer? boardRenderer = null;
@@ -53,7 +53,7 @@ internal static class GoPresentationFactory
         var moveTrendChartRenderer = new MoveTrendChartRenderer(moveCommentPanelRenderer);
         var popupTrendChartRenderer = new PopupTrendChartRenderer(moveTrendChartRenderer);
         var gtpEngineRenderer = new GtpEngineRenderer(graphicsDevice, canvas.SpriteBatch, canvas.Font, textRasterizer);
-        var cgosLoginRenderer = new CgosLoginRenderer(new CgosSharedUi(
+        var cgosSharedUi = new CgosSharedUi(
             (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.SelectEntry.SelectEntryPresenter.Default.Draw(draw, (GoAppSession)state, mouse),
             (draw, state, mouse) => EditEntryProfile.Default.Draw(draw, (GoAppSession)state, mouse, HeadUpDisplayComponent.Default.StickyNoteScreen),
             (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.EntryProfiles.EntryProfilesPresenter.Default.DrawPanels(draw, (GoAppSession)state, mouse),
@@ -62,12 +62,12 @@ internal static class GoPresentationFactory
                 "CGOS CONNECTIONS", mouse, profile => profile.DisplayName, profile => $"{profile.Host}:{profile.Port}  {profile.Event} {profile.Round}".Trim()),
             (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.RandomSeedRow.RandomSeedRowComponent.Cgos.DrawCgos(draw, mouse,
                 state.SupportsCgosRandomSeed(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.Black), state.GetCgosRandomSeedText(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.Black), !state.IsCgosBlackConnectionRunning,
-                state.IsCgosPlayer2InputEnabled && state.SupportsCgosRandomSeed(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.White), state.GetCgosRandomSeedText(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.White), !state.IsCgosWhiteConnectionRunning)));
+                state.IsCgosPlayer2InputEnabled && state.SupportsCgosRandomSeed(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.White), state.GetCgosRandomSeedText(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.White), !state.IsCgosWhiteConnectionRunning));
 
         var titleScreenRenderer = new TitleScreenRenderer(canvas.DrawEllipseWire, canvas.DrawCircumscribedCircleArc);
         var presentation = new GoPresentationRenderer(stationery, boardRenderer,
             moveTrendChartRenderer, popupTrendChartRenderer,
-            gtpEngineRenderer, cgosLoginRenderer, titleScreenRenderer);
+            gtpEngineRenderer, cgosPresentation, cgosSharedUi, titleScreenRenderer);
         return new GoPresentationServices(canvas, stationery, presentation);
     }
 }

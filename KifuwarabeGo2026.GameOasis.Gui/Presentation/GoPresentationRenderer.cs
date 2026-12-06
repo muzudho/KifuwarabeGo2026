@@ -37,24 +37,25 @@ public sealed class GoPresentationRenderer : System.IDisposable
     private readonly BoardRenderer _boardRenderer;
     private readonly MoveTrendChartRenderer _moveTrendChartRenderer;
     private readonly PopupTrendChartRenderer _popupTrendChartRenderer;
-    private readonly CgosWatchingRenderer _cgosWatchingRenderer = new();
     private readonly SgfAutoSaveCheckBox _cgosSgfAutoSaveCheckBox = new();
     private readonly GtpEngineRenderer _gtpEngineRenderer;
-    private readonly CgosLoginRenderer _cgosLoginRenderer;
+    private readonly System.Func<ICgosGuiPresentation?> _cgosPresentation;
+    private readonly CgosSharedUi _cgosSharedUi;
     private readonly TitleScreenRenderer _titleScreenRenderer;
     private readonly PonnukiProviderSelectionRendererAdapter _ponnukiProviderSelectionRenderer = new();
 
     public GoPresentationRenderer(KfwStationeryDrawingTools drawingContext, BoardRenderer boardRenderer,
         MoveTrendChartRenderer moveTrendChartRenderer, PopupTrendChartRenderer popupTrendChartRenderer,
         GtpEngineRenderer gtpEngineRenderer,
-        CgosLoginRenderer cgosLoginRenderer, TitleScreenRenderer titleScreenRenderer)
+        System.Func<ICgosGuiPresentation?> cgosPresentation, CgosSharedUi cgosSharedUi, TitleScreenRenderer titleScreenRenderer)
     {
         _drawingContext = drawingContext;
         _boardRenderer = boardRenderer;
         _moveTrendChartRenderer = moveTrendChartRenderer;
         _popupTrendChartRenderer = popupTrendChartRenderer;
         _gtpEngineRenderer = gtpEngineRenderer;
-        _cgosLoginRenderer = cgosLoginRenderer;
+        _cgosPresentation = cgosPresentation;
+        _cgosSharedUi = cgosSharedUi;
         _titleScreenRenderer = titleScreenRenderer;
     }
 
@@ -75,7 +76,7 @@ public sealed class GoPresentationRenderer : System.IDisposable
         _drawingContext.End();
     }
 
-    public void DrawCgosWatch(GoAppSession session, CgosGameObservation observation, Point mousePoint)
+    public void DrawCgosWatch(ICgosGuiPresentation module, GoAppSession session, CgosGameObservation observation, Point mousePoint)
     {
         var drawing = new CgosWatchDrawing(
             session.IsReviewChartPopupOpen,
@@ -92,7 +93,7 @@ public sealed class GoPresentationRenderer : System.IDisposable
                 showBackToLive: !state.IsFinished, backToLiveLabel: "BACK TO LIVE"),
             mouse => _popupTrendChartRenderer.DrawReplayEditIconButton(_drawingContext, mouse),
             (bounds, mouse) => _cgosSgfAutoSaveCheckBox.Draw(bounds, session, mouse, _drawingContext));
-        _cgosWatchingRenderer.Draw(_drawingContext, drawing, observation, mousePoint);
+        module.DrawWatch(_drawingContext, drawing, observation, mousePoint);
     }
 
     private void DrawCgosBoard(GoAppSession session, CgosGameObservation observation)
@@ -137,20 +138,17 @@ public sealed class GoPresentationRenderer : System.IDisposable
             whiteLiveElapsed: observation.WhiteLiveElapsedTime);
     }
 
-    public void DrawCgosLogin(GoAppSession session, Point mousePoint) =>
-        CgosLoginPage.Default.Draw(_cgosLoginRenderer, _drawingContext, session, mousePoint);
-
-    public void DrawCgosConnectionSelection(GoAppSession session, Point mousePoint) =>
-        CgosSelectConnectionPage.Default.Draw(_cgosLoginRenderer, _drawingContext, session, mousePoint);
+    public void DrawCgosLogin(ICgosGuiPresentation module, GoAppSession session, Point mousePoint) =>
+        module.DrawLogin(_drawingContext, session, mousePoint, _cgosSharedUi);
 
     public int GetCgosConnectionEditPanelCaretIndex(Point point, CgosConnectionProfileEditField field, string text) =>
-        _cgosLoginRenderer.GetCgosConnectionEditPanelCaretIndex(point, field, text);
+        _cgosPresentation()?.GetCgosConnectionEditPanelCaretIndex(point, field, text) ?? text.Length;
 
     public int GetCgosCredentialCaretIndex(Point point, GoStone stone, CgosPlayerCredentialField field, string text) =>
-        _cgosLoginRenderer.GetCgosCredentialCaretIndex(point, stone, field, text);
+        _cgosPresentation()?.GetCgosCredentialCaretIndex(point, stone, field, text) ?? text.Length;
 
     public bool TryToggleCgosPasswordVisibility(Point point, bool player2Enabled) =>
-        _cgosLoginRenderer.TryToggleCgosPasswordVisibility(point, player2Enabled);
+        _cgosPresentation()?.TryToggleCgosPasswordVisibility(point, player2Enabled) ?? false;
 
     public int GetGtpEngineEditPanelCaretIndex(Point point, GtpEngineProfileEditField field, string text) =>
         _gtpEngineRenderer.GetGtpEngineEditPanelCaretIndex(point, field, text);
@@ -173,7 +171,7 @@ public sealed class GoPresentationRenderer : System.IDisposable
         else if (session.UseKind != GoAppUseKind.LocalPlay)
             LocalMatchConciergePanel.Draw(_drawingContext, session);
         if (session.CurrentMode.Kind == GoAppModeKind.Playing && session.CanOpenLocalChartPopup)
-            _cgosWatchingRenderer.DrawBroadcastStatusBadge(_drawingContext,
+            GoBroadcastStatusBadge.Draw(_drawingContext,
                 session.IsLocalReplayMode ? "REPLAY" : "CURRENT", session.IsReviewChartPopupOpen);
         if (!session.IsReviewChartPopupOpen)
         {

@@ -30,6 +30,7 @@ internal static class Program
         if (args is ["--connector-reload"]) { ConnectorReloadChecks.Run(); return 0; }
         if (args is ["--connector-reload", var manifest]) { ConnectorReloadChecks.Run(manifest); return 0; }
         if (args is ["--connector-modules"]) { ConnectorModuleChecks.Run(); return 0; }
+        if (args is ["--connector-modules", var cgosManifest]) { ConnectorModuleChecks.Run(cgosManifest); return 0; }
         if (args is ["--engine-registration"]) { EngineRegistrationChecks.Run(); return 0; }
         if (args is ["--engine-registration-executable", var engineExecutable]) { EngineRegistrationChecks.Run(engineExecutable); return 0; }
         if (args is ["--externally-managed-options-fixture", var format])

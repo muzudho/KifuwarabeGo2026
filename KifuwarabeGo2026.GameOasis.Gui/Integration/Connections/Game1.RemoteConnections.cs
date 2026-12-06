@@ -10,10 +10,10 @@ using KifuwarabeGo2026.GameOasis.Application.Connections;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Domain;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.CgosMatchNotification;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect;
 using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.Connections;
+using OasisGo.Connectors.Cgos.Gui;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
 
 public partial class Game1
@@ -80,18 +80,31 @@ public partial class Game1
     private void OpenConnectionView(string id, bool watch)
     {
         _isConnectionsOpen = false; _connectionToStop = null;
-        if (_connectorModules.Values.Any(module => module.OpenConnection(id, watch))) { }
+        if (!_connectorModules.Values.Any(module => module.OpenConnection(id, watch)))
+        { ShowMessage("この接続の画面モジュールを読み込めませんでした。", "コネクター"); return; }
+        GuiOperationLog.User("Opened connection view", id + (watch ? "/watch" : "/connection"));
+    }
+
+    private bool OpenCgosConnectionFromModule(string id, bool watch)
+    {
+        if (id is not (CgosPrimary or CgosPractice or CgosAdmin)) return false;
+        _session.SelectUseKind(GoAppUseKind.CgosClient);
+        if (watch && id == CgosPrimary) _session.OpenCgosWatchingScreen();
         else
         {
-            _session.SelectUseKind(GoAppUseKind.CgosClient);
-            if (watch && id == CgosPrimary) _session.OpenCgosWatchingScreen();
-            else
-            {
-                if (_session.CurrentMode.Kind == GoAppModeKind.Reviewing) _session.ReturnFromReviewingToResting();
-                _session.ReturnToCgosConnectionScreen();
-            }
+            if (_session.CurrentMode.Kind == GoAppModeKind.Reviewing) _session.ReturnFromReviewingToResting();
+            _session.ReturnToCgosConnectionScreen();
         }
-        GuiOperationLog.User("Opened connection view", id + (watch ? "/watch" : "/connection"));
+        return true;
+    }
+
+    private void DrawCgosModule(ICgosGuiPresentation module, Point mouse)
+    {
+        if (_presentationServices is not { } presentation) return;
+        if (_session.CgosConnectionFlowKind is CgosConnectionFlowKind.Watching or CgosConnectionFlowKind.Result)
+            presentation.Presentation.DrawCgosWatch(module, _session, _cgosGameObservation, mouse);
+        else if (_session.CgosConnectionFlowKind == CgosConnectionFlowKind.ConnectionStart)
+            presentation.Presentation.DrawCgosLogin(module, _session, mouse);
     }
     private void HandleConnectionsClick(Point point)
     {

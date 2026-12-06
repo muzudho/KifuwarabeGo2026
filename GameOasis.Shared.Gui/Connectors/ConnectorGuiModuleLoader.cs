@@ -9,7 +9,7 @@ public static class ConnectorGuiModuleLoader
 {
     public static IConnectorGuiModule? Load(string manifestPath) => LoadOwned(manifestPath)?.Module;
 
-    public static LoadedConnectorGuiModule? LoadOwned(string manifestPath)
+    public static LoadedConnectorGuiModule? LoadOwned(string manifestPath, IReadOnlySet<string>? additionalSharedAssemblies = null)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(manifestPath));
         if (!json.RootElement.TryGetProperty("guiModule", out var gui)) return null;
@@ -20,7 +20,7 @@ public static class ConnectorGuiModuleLoader
         var root = Path.GetDirectoryName(Path.GetFullPath(manifestPath))!;
         var path = Path.Combine(root, filename);
         var typeName = gui.GetProperty("type").GetString() ?? throw new InvalidDataException("GUI type is required.");
-        var context = new ModuleLoadContext(root);
+        var context = new ModuleLoadContext(root, additionalSharedAssemblies);
         try
         {
             var type = context.LoadFile(path).GetType(typeName, throwOnError: true)!;
@@ -35,7 +35,7 @@ public static class ConnectorGuiModuleLoader
         }
     }
 
-    private sealed class ModuleLoadContext(string root) : AssemblyLoadContext(isCollectible: true)
+    private sealed class ModuleLoadContext(string root, IReadOnlySet<string>? additionalSharedAssemblies) : AssemblyLoadContext(isCollectible: true)
     {
         // Avoid holding open package DLLs, including when re-registering the same folder.
         public Assembly LoadFile(string path)
@@ -47,7 +47,7 @@ public static class ConnectorGuiModuleLoader
         protected override Assembly? Load(AssemblyName name)
         {
             // One copy of the platform contracts, framework and drawing types must be shared.
-            if (name.Name is { } shared && (shared.StartsWith("GameOasis.", StringComparison.Ordinal) ||
+            if (name.Name is { } shared && (additionalSharedAssemblies?.Contains(shared) == true || shared.StartsWith("GameOasis.", StringComparison.Ordinal) ||
                 shared.StartsWith("KifuwarabeGo2026.", StringComparison.Ordinal) || shared.StartsWith("StationeryUI", StringComparison.Ordinal) ||
                 shared.StartsWith("MonoGame", StringComparison.Ordinal)))
                 return Default.LoadFromAssemblyName(name);

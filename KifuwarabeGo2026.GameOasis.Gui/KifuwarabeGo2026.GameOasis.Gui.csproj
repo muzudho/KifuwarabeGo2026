@@ -69,6 +69,7 @@
     <Folder Include="Presentation\Shared\RandomSeedRow\" />
   </ItemGroup>
 <ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Gui/OasisGo.Connectors.Cgos.Gui.csproj" /></ItemGroup>
+<ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Gui.Module/OasisGo.Connectors.Cgos.Gui.Module.csproj" ReferenceOutputAssembly="false" /></ItemGroup>
 <ItemGroup><ProjectReference Include="../OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj" /></ItemGroup>
 <ItemGroup><EmbeddedResource Include="UniversalForms/*.json" /></ItemGroup>
