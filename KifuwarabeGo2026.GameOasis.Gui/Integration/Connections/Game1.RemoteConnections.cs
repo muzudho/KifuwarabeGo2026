@@ -10,7 +10,6 @@ using KifuwarabeGo2026.GameOasis.Application.Connections;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Domain;
-using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect;
 using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.Connections;
 using OasisGo.Connectors.Cgos.Gui;
@@ -23,52 +22,18 @@ public partial class Game1
     private string _selectedConnection = "";
     private (string Id, string RunId)? _connectionToStop;
     private string _connectionsMessage = "";
-    private const string CgosPrimary = "cgos-primary", CgosPractice = "cgos-practice", CgosAdmin = "cgos-admin";
-
-    private void InitializeRemoteConnections()
-    {
-        foreach (var slot in new[] { CgosPrimary, CgosPractice, CgosAdmin })
-            ConnectorConnections.Bind(KifuwarabeGo2026.GameOasis.Application.Catalogs.ConnectorRegistrationCatalog.CgosId,slot);
-        _remoteConnections.Register(CgosPrimary, () => CgosActivity(_cgosBlackConnectionProcess, false),
-            () => StopCgosPlayerConnectionProcessAsync(GoStone.Black, _cgosBlackConnectionProcess), _cgosBlackConnectionProcess.Dispose);
-        _remoteConnections.Register(CgosPractice, () => CgosActivity(_cgosWhiteConnectionProcess, true),
-            () => StopCgosPlayerConnectionProcessAsync(GoStone.White, _cgosWhiteConnectionProcess), _cgosWhiteConnectionProcess.Dispose);
-        _remoteConnections.Register(CgosAdmin, () => new(_cgosAdminProcess.IsRunning,
-            _cgosAdminProcess.IsRunning ? RemoteConnectionPhase.Waiting : RemoteConnectionPhase.Disconnected, _session.CgosAdminStatusMessage),
-            () => _cgosAdminProcess.StopAsync(), _cgosAdminProcess.Dispose);
-    }
-    private RemoteConnectionActivity CgosActivity(CgosConnectionProcess process, bool practice)
-    {
-        var observation = practice ? _cgosPracticeUnexpectedGame : _cgosGameObservation;
-        var status = practice ? _session.CgosWhiteConnectionStatusMessage : _session.CgosBlackConnectionStatusMessage;
-        var phase = process.IsStopping ? RemoteConnectionPhase.Stopping : status.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase) ? RemoteConnectionPhase.Error :
-            process.IsRunning ? observation.IsStarted && !observation.IsFinished ? RemoteConnectionPhase.Playing : RemoteConnectionPhase.Waiting :
-            observation.IsFinished ? RemoteConnectionPhase.Finished : RemoteConnectionPhase.Disconnected;
-        return new(process.IsRunning, phase, status, observation.MoveCount, !practice && observation.IsStarted);
-    }
-    private void RecordCgosStart(GoStone? stone)
-    {
-        var profile = _session.SelectedCgosConnectionProfile;
-        var entry = stone == GoStone.Black ? _session.SelectedCgosBlackEntryProfile?.DisplayName :
-            stone == GoStone.White ? _session.SelectedCgosWhiteEntryProfile?.DisplayName : "管理接続";
-        if (stone == GoStone.Black) _cgosGameObservation.Reset();
-        if (stone == GoStone.White) _cgosPracticeUnexpectedGame.Reset();
-        _remoteConnections.Started(stone == GoStone.Black ? CgosPrimary : stone == GoStone.White ? CgosPractice : CgosAdmin,
-            new(stone is null ? "CGOS 管理" : stone == GoStone.Black ? "CGOS" : "CGOS 練習", "囲碁", $"{profile.DisplayName} ({profile.Host}:{profile.Port})", entry ?? "エントリー未指定"));
-    }
     private void TickRemoteConnections()
     {
-        if (_session.UseKind == GoAppUseKind.CgosClient || _cgosBlackConnectionProcess.IsRunning || _cgosWhiteConnectionProcess.IsRunning || _cgosAdminProcess.IsRunning || _remoteConnections.Snapshots().Any(row => row.Id is CgosPrimary or CgosPractice or CgosAdmin))
-        {
-            UpdateCgosConnectionProcessStatus(); UpdateCgosAdminProcessStatus(); UpdateCgosGameObservation();
-            if (_session.UseKind == GoAppUseKind.CgosClient) UpdateCgosMatchNotification();
-        }
+        foreach (var module in _connectorModules.Values)
+            if (module is global::GameOasis.Shared.Gui.Connectors.IConnectorBackgroundUpdate background)
+                background.UpdateConnections();
     }
+
     private void ReturnToLobbyWithConnections()
     {
         ClearGameServerSelector();
         CloseConnectorModuleViews(); _isConnectionsOpen = false;
-        _connectionToStop = null; _cgosMatchNotificationMode = CgosMatchNotificationMode.None;
+        _connectionToStop = null; CgosRuntime?.DismissNotification();
         _session.ReturnToLobbyKeepingConnections(); _lobbyInput.OpenHome();
         GuiOperationLog.User("Returned to lobby with connections running");
     }
@@ -83,19 +48,6 @@ public partial class Game1
         if (!_connectorModules.Values.Any(module => module.OpenConnection(id, watch)))
         { ShowMessage("この接続の画面モジュールを読み込めませんでした。", "コネクター"); return; }
         GuiOperationLog.User("Opened connection view", id + (watch ? "/watch" : "/connection"));
-    }
-
-    private bool OpenCgosConnectionFromModule(string id, bool watch)
-    {
-        if (id is not (CgosPrimary or CgosPractice or CgosAdmin)) return false;
-        _session.SelectUseKind(GoAppUseKind.CgosClient);
-        if (watch && id == CgosPrimary) _session.OpenCgosWatchingScreen();
-        else
-        {
-            if (_session.CurrentMode.Kind == GoAppModeKind.Reviewing) _session.ReturnFromReviewingToResting();
-            _session.ReturnToCgosConnectionScreen();
-        }
-        return true;
     }
 
     private void DrawCgosModule(ICgosGuiPresentation module, Point mouse)

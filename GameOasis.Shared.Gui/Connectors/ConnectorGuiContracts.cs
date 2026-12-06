@@ -55,3 +55,9 @@ public interface IConnectorGuiModule
     void UpdateKeyboard(KeyboardState keyboard, GameTime time, bool acceptsInput);
     bool TryInputCharacter(char value);
 }
+
+/// <summary>Advances connection state even while the module has no visible view.</summary>
+public interface IConnectorBackgroundUpdate
+{
+    void UpdateConnections();
+}

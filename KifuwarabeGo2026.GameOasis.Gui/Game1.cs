@@ -5,7 +5,6 @@ using global::StationeryUI.Platform;
 namespace KifuwarabeGo2026.GameOasis.Gui;
 
 using KifuwarabeGo2026.GameOasis.Gui.Application;
-using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.ConnectionTarget;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Watching;
 using KifuwarabeGo2026.GameOasis.Gui.Application.Local.Playing;
@@ -80,16 +79,6 @@ public partial class Game1 : Game
     private bool _isConnectorRegistrationOpen;
     private string _connectorRegistrationMessage = "";
     private bool IsCgosConnectorRegistered => _lobbyGuiController.Connectors?.IsCgosRegistered ?? true;
-
-    private string? GetRegisteredCgosExecutable()
-    {
-        var registered = _lobbyGuiController.Connectors?.Cgos;
-        if (registered is null) throw new InvalidOperationException("CGOS connector is not registered.");
-        if (string.IsNullOrEmpty(registered.ExecutablePath)) return null;
-        var current = KifuwarabeGo2026.GameOasis.Storage.ConnectorManifestFile.LoadForExecutable(registered.ExecutablePath);
-        if (current.Id != registered.Id) throw new InvalidDataException("Connector identity changed. Register it again.");
-        return current.ExecutablePath;
-    }
 
     private void RefreshConnectorRegistration()
     {
@@ -191,13 +180,12 @@ public partial class Game1 : Game
     private readonly LobbyViewState _lobbyViewState;
     private readonly TournamentRulesSetting _tournamentRulesSetting;
     private readonly PlayingScene _playingScene;
-    private readonly CgosConnectionProcess _cgosBlackConnectionProcess;
-    private readonly CgosConnectionProcess _cgosWhiteConnectionProcess;
-    private readonly CgosConnectionProcess _cgosAdminProcess;
-    private readonly CgosGameObservation _cgosGameObservation = new();
-    private readonly CgosGameObservation _cgosPracticeUnexpectedGame = new();
-    private int? _cgosHumanSubmittedGameId;
-    private int _cgosHumanSubmittedMoveCount = -1;
+
+
+
+
+
+
     private GoAppSession? _variationSession;
     private GoPresentationServices? _presentationServices;
     private SoundEffect? _placeStoneSound;
@@ -261,9 +249,9 @@ public partial class Game1 : Game
     private ScreenPresentationTrace? _screenWaitingForFirstDraw;
     private ScreenPresentationTrace? _screenAwaitingPresentationConfirmation;
     private bool _inputArmed;
-    private CgosMatchNotificationMode _cgosMatchNotificationMode;
-    private DateTimeOffset _cgosMatchNotificationStartedAt;
-    private int _cgosMatchNotificationGameId;
+
+
+
     private double _inputClockSeconds;
     private double _screenshotEffectStartedAt = double.NegativeInfinity;
     private double _screenTransitionStartedAt = double.NegativeInfinity;
@@ -300,9 +288,6 @@ public partial class Game1 : Game
     private MessageDialog? _messageDialog;
     private bool _exitAfterMessageDialog;
 
-    private const double CgosMatchCountdownSeconds = 10d;
-    private const double CgosMatchFadeSeconds = 1.2d;
-    private const double CgosMatchButtonDelaySeconds = 0.30d;
     private const double ReviewRepeatInitialDelaySeconds = 0.42d;
     private const double ReviewRepeatIntervalSeconds = 0.075d;
     private const double ReviewPopupDoubleClickSeconds = 0.36d;
@@ -347,17 +332,6 @@ public partial class Game1 : Game
             ? null
             : new LocalMatchProcessLaunchCoordinator(playRoomProcessLauncher);
         _gameOasisCompositionTask = GameOasisGuiComposition.CreateAsync().AsTask();
-        var cgosServices = new CgosConnectionServices(
-            () => ApplicationSettings.Current.LogRootDirectory,
-            _platformExecutableService.GetFileName,
-            _desktopInstaller.OpenDirectory,
-            _desktopInstaller.OpenTextFile,
-            (path, app) => _desktopInstaller.OpenFileWithPreferredApplication(path, app) == DesktopOpenResult.PreferredApplication,
-            _desktopInstaller.TailTextFile);
-        _cgosBlackConnectionProcess = new CgosConnectionProcess(cgosServices, "BlackPlayer", GetRegisteredCgosExecutable);
-        _cgosWhiteConnectionProcess = new CgosConnectionProcess(cgosServices, "PracticePlayer", GetRegisteredCgosExecutable);
-        _cgosAdminProcess = new CgosConnectionProcess(cgosServices, "Admin", GetRegisteredCgosExecutable);
-        InitializeRemoteConnections();
         _lobbyGuiController = LobbyGuiComposition.CreateDefault();
         RefreshConnectorRegistration();
         _lobbyViewState = _lobbyGuiController.LoadViewState();
@@ -1038,26 +1012,8 @@ public partial class Game1 : Game
             }
         }
 
-        if (_presentationServices is not null &&
-            _session.UseKind == GoAppUseKind.CgosClient &&
-            _cgosMatchNotificationMode != CgosMatchNotificationMode.None)
-        {
-            var notificationAge = GetCgosMatchNotificationAge();
-            var notificationOpacity =
-                (float)Math.Clamp(notificationAge.TotalSeconds / CgosMatchFadeSeconds, 0d, 1d);
-            var buttonsEnabled =
-                notificationAge.TotalSeconds >= CgosMatchButtonDelaySeconds;
-            CgosUi?.Notification.Draw(
-                _presentationServices.Stationery,
-                Mouse.GetState().Position,
-                _cgosMatchNotificationMode == CgosMatchNotificationMode.Deferred,
-                _cgosGameObservation.IsFinished,
-                GetCgosMatchSecondsRemaining(notificationAge),
-                notificationOpacity,
-                notificationOpacity,
-                buttonsEnabled,
-                !_session.IsCgosWatchingScreen);
-        }
+        if (_presentationServices is { } cgosPresentation)
+            CgosRuntime?.DrawNotification(cgosPresentation.Stationery, Mouse.GetState().Position);
 
         if (_presentationServices is not null)
         {
@@ -1688,8 +1644,7 @@ public partial class Game1 : Game
                 if (_session.CgosConnectionFlowKind == CgosConnectionFlowKind.Watching &&
                     CgosUi!.WatchPage.LeaveViewButton.IsHit(point))
                 {
-                    RestoreCgosMatchNotificationAfterLeavingView();
-                    _session.ReturnToCgosConnectionScreen();
+                    CgosRuntime?.LeaveWatch();
                     _previousMouse = mouse;
                     return;
                 }
@@ -1814,7 +1769,7 @@ public partial class Game1 : Game
                                  _session.IsCgosAdminRunning &&
                                  CgosUi!.LoginPage.AdminWhoButton.IsHit(point))
                         {
-                            SendCgosAdminCommand("who");
+                            CgosRuntime?.RequestAdminPlayers();
                         }
                         else if (_session.IsCgosAdminInputEnabled &&
                                  CgosUi!.LoginPage.AdminWhitePlayerButton.IsHit(point))
@@ -3804,109 +3759,10 @@ public partial class Game1 : Game
         _previousCgosConnectionKeyboard = keyboard;
     }
 
-    private void ToggleCgosPlayerConnectionProcess(GoStone stone)
-    {
-        if (!IsCgosConnectorRegistered) return;
-        var process = stone == GoStone.Black ? _cgosBlackConnectionProcess : _cgosWhiteConnectionProcess;
-        if (process.IsRunning)
-        {
-            _ = StopCgosPlayerConnectionProcessAsync(stone, process);
-            SetCgosPlayerConnectionProcessStatus(stone, "STOPPING", true, process);
-            return;
-        }
-
-        if (!_remoteConnections.CanStart(stone == GoStone.Black ? CgosPrimary : CgosPractice)) return;
-        if (!CheckWifiBeforeCgosConnect()) return;
-        try
-        {
-            var status = process.Start(
-                _session.SelectedCgosConnectionProfile,
-                stone == GoStone.Black ? _session.GetCgosEngineProfileForStart(stone) : null,
-                stone == GoStone.White ? _session.GetCgosEngineProfileForStart(stone) : null,
-                _session.GetCgosCredential(stone, CgosPlayerCredentialField.LoginName),
-                _session.GetCgosCredential(stone, CgosPlayerCredentialField.Password),
-                humanMode: stone == GoStone.Black && _session.SelectedCgosBlackEntryProfile?.Kind == EntryProfileKind.Human);
-            RecordCgosStart(stone);
-            SetCgosPlayerConnectionProcessStatus(stone, status, process.IsRunning, process);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            SetCgosPlayerConnectionProcessStatus(stone, "ERROR: " + ex.Message, false, process);
-        }
-    }
-
-    private void UpdateCgosConnectionProcessStatus()
-    {
-        if (DateTime.UtcNow >= _nextWifiRefreshUtc) RefreshCgosWifiConnection();
-
-        var blackStatus = _cgosBlackConnectionProcess.RefreshStatus();
-        _session.SetCgosBlackConnectionProcessStatus(blackStatus, _cgosBlackConnectionProcess.IsRunning, _cgosBlackConnectionProcess.LogDirectory, _cgosBlackConnectionProcess.GetRecentOutput(), _cgosBlackConnectionProcess.GtpResponseWaitDisplay, _cgosBlackConnectionProcess.EngineDescription);
-
-        var whiteStatus = _cgosWhiteConnectionProcess.RefreshStatus();
-        _session.SetCgosWhiteConnectionProcessStatus(whiteStatus, _cgosWhiteConnectionProcess.IsRunning, _cgosWhiteConnectionProcess.LogDirectory, _cgosWhiteConnectionProcess.GetRecentOutput(), _cgosWhiteConnectionProcess.GtpResponseWaitDisplay, _cgosWhiteConnectionProcess.EngineDescription);
-    }
-
-    private void OpenCgosPlayerConnectionLog(GoStone stone)
-    {
-        var process = stone == GoStone.Black ? _cgosBlackConnectionProcess : _cgosWhiteConnectionProcess;
-        try
-        {
-            var status = process.OpenLog("code", openStandardError: false);
-            SetCgosPlayerConnectionProcessStatus(stone, status, process.IsRunning, process);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            SetCgosPlayerConnectionProcessStatus(stone, "ERROR: " + ex.Message, process.IsRunning, process);
-        }
-    }
-
-    private void TailCgosPlayerConnectionLog(GoStone stone)
-    {
-        var process = stone == GoStone.Black ? _cgosBlackConnectionProcess : _cgosWhiteConnectionProcess;
-        try
-        {
-            var status = process.TailLogWithPowerShell(openStandardError: false);
-            SetCgosPlayerConnectionProcessStatus(stone, status, process.IsRunning, process);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            SetCgosPlayerConnectionProcessStatus(stone, "ERROR: " + ex.Message, process.IsRunning, process);
-        }
-    }
-
-    private void SetCgosPlayerConnectionProcessStatus(GoStone stone, string status, bool isRunning, CgosConnectionProcess process)
-    {
-        if (stone == GoStone.Black)
-        {
-            _session.SetCgosBlackConnectionProcessStatus(status, isRunning, process.LogDirectory, process.GetRecentOutput());
-            return;
-        }
-
-        _session.SetCgosWhiteConnectionProcessStatus(status, isRunning, process.LogDirectory, process.GetRecentOutput());
-    }
-
-    private void ToggleCgosAdminProcess()
-    {
-        if (_cgosAdminProcess.IsRunning)
-        {
-            _ = StopCgosAdminProcessAsync();
-            _session.SetCgosAdminProcessStatus("ADMIN STOPPING", true, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-            return;
-        }
-
-        if (!CheckWifiBeforeCgosConnect()) return;
-        try
-        {
-            if (!_remoteConnections.CanStart(CgosAdmin)) return;
-            var status = _cgosAdminProcess.StartAdmin(_session.SelectedCgosConnectionProfile);
-            RecordCgosStart(null);
-            _session.SetCgosAdminProcessStatus(status, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            _session.SetCgosAdminProcessStatus("ERROR: " + ex.Message, false, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-    }
+    private void ToggleCgosPlayerConnectionProcess(GoStone stone) => CgosRuntime?.Toggle(stone);
+    private void ToggleCgosAdminProcess() => CgosRuntime?.Toggle(null);
+    private void OpenCgosPlayerConnectionLog(GoStone stone) => CgosRuntime?.OpenLog(stone, tail: false);
+    private void TailCgosPlayerConnectionLog(GoStone stone) => CgosRuntime?.OpenLog(stone, tail: true);
 
     private void RefreshCgosWifiConnection()
     {
@@ -3923,106 +3779,6 @@ public partial class Game1 : Game
         ShowMessage($"CGOS connection was not started.\nCurrent Wi-Fi: {wifi.DisplayName}\nExpected Wi-Fi: {expected}",
             "CHECK WI-FI");
         return false;
-    }
-
-    /// <summary>
-    /// CGOS の Admin・プレイヤー1・プラクティスプレイヤーをすべて切断します。
-    /// </summary>
-    private async Task StopCgosPlayerConnectionProcessAsync(GoStone stone, CgosConnectionProcess process)
-    {
-        try
-        {
-            await process.StopAsync();
-            SetCgosPlayerConnectionProcessStatus(stone, "STOPPED", false, process);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            SetCgosPlayerConnectionProcessStatus(stone, "ERROR: " + ex.Message, process.IsRunning, process);
-        }
-    }
-
-    private async Task StopCgosAdminProcessAsync()
-    {
-        try
-        {
-            await _cgosAdminProcess.StopAsync();
-            _session.SetCgosAdminProcessStatus("ADMIN STOPPED", false, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            _session.SetCgosAdminProcessStatus("ERROR: " + ex.Message, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-    }
-
-    private async Task DisconnectAllCgosProcessesAsync()
-    {
-        await Task.WhenAll(
-            _cgosAdminProcess.StopAsync(),
-            _cgosBlackConnectionProcess.StopAsync(),
-            _cgosWhiteConnectionProcess.StopAsync());
-        _session.SetCgosAdminProcessStatus("ADMIN STOPPED", false, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        _session.SetCgosBlackConnectionProcessStatus("STOPPED", false, _cgosBlackConnectionProcess.LogDirectory, _cgosBlackConnectionProcess.GetRecentOutput());
-        _session.SetCgosWhiteConnectionProcessStatus("STOPPED", false, _cgosWhiteConnectionProcess.LogDirectory, _cgosWhiteConnectionProcess.GetRecentOutput());
-    }
-
-    private void UpdateCgosAdminProcessStatus()
-    {
-        var status = _cgosAdminProcess.RefreshStatus();
-        _session.SetCgosAdminProcessStatus(status, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        _session.SetCgosAdminWaitingPlayers(_cgosAdminProcess.GetAdminWaitingPlayers());
-    }
-
-    private void UpdateCgosGameObservation()
-    {
-        var previousGameId = _cgosGameObservation.GameId;
-        var wasFinished = _cgosGameObservation.IsFinished;
-        var practiceWasFinished = _cgosPracticeUnexpectedGame.IsFinished;
-
-        foreach (var line in _cgosBlackConnectionProcess.DrainOutput())
-        {
-            if (_cgosGameObservation.ProcessLogLine(line)) PlayPlaceStoneSound();
-        }
-
-        foreach (var line in _cgosWhiteConnectionProcess.DrainOutput())
-        {
-            _cgosPracticeUnexpectedGame.ProcessLogLine(line);
-        }
-
-        if (_cgosGameObservation.IsStarted &&
-            _cgosPracticeUnexpectedGame.IsStarted &&
-            _cgosGameObservation.GameId == _cgosPracticeUnexpectedGame.GameId)
-        {
-            // The practice player is the opponent in the primary game. The primary
-            // connection already reports every move, so discard this duplicate view.
-            _cgosPracticeUnexpectedGame.Reset();
-        }
-
-        UpdateCgosPracticeUnexpectedGameStatus();
-
-        _session.SetCgosGameInProgress(
-            _cgosGameObservation.IsStarted &&
-            !_cgosGameObservation.IsFinished);
-
-        if (_cgosGameObservation.IsStarted && _cgosGameObservation.GameId != previousGameId)
-        {
-            _session.SetCgosResultSgfSaved(false);
-            if (_session.UseKind == GoAppUseKind.CgosClient)
-            {
-                _session.ResetLiveChartAutoUpdate(); _session.FollowNextCgosGame(); BeginCgosMatchNotification();
-            }
-        }
-
-        if (!wasFinished && _cgosGameObservation.IsFinished)
-        {
-            TryAutoSaveCgosGame();
-            if (_session.UseKind == GoAppUseKind.CgosClient && _cgosMatchNotificationMode == CgosMatchNotificationMode.None)
-                StartReviewingCgosResult();
-        }
-
-        if (!practiceWasFinished && _cgosPracticeUnexpectedGame.IsFinished)
-        {
-            TryAutoSaveCgosPracticeUnexpectedGame();
-        }
     }
 
     private PlayRoomLaunchResult LaunchReviewInProcess(PlayRoomLaunchRequest request)
@@ -4046,44 +3802,7 @@ public partial class Game1 : Game
         }
     }
 
-    private void UpdateCgosPracticeUnexpectedGameStatus()
-    {
-        if (!_cgosPracticeUnexpectedGame.IsStarted)
-        {
-            _session.SetCgosPracticeUnexpectedGame(false, 0, "-", GoStone.Empty, 0, TimeSpan.Zero);
-            return;
-        }
-
-        var loginName = _session.GetCgosCredential(GoStone.White, CgosPlayerCredentialField.LoginName);
-        var color = _cgosPracticeUnexpectedGame.GetPlayerColor(loginName);
-        var remaining = color == GoStone.Black
-            ? _cgosPracticeUnexpectedGame.BlackRemainingTime
-            : color == GoStone.White
-                ? _cgosPracticeUnexpectedGame.WhiteRemainingTime
-                : TimeSpan.Zero;
-        _session.SetCgosPracticeUnexpectedGame(
-            !_cgosPracticeUnexpectedGame.IsFinished,
-            _cgosPracticeUnexpectedGame.GameId,
-            _cgosPracticeUnexpectedGame.GetOpponentName(loginName),
-            color,
-            _cgosPracticeUnexpectedGame.MoveCount,
-            remaining);
-    }
-
-    private void SendCgosPlayerResign(GoStone stone)
-    {
-        var process = stone == GoStone.Black ? _cgosBlackConnectionProcess : _cgosWhiteConnectionProcess;
-        try
-        {
-            var status = process.SendCommand("resign");
-            SetCgosPlayerConnectionProcessStatus(stone, status, process.IsRunning, process);
-            GuiOperationLog.User("Requested CGOS player resignation", $"player={stone}");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            SetCgosPlayerConnectionProcessStatus(stone, "ERROR: " + ex.Message, process.IsRunning, process);
-        }
-    }
+    private void SendCgosPlayerResign(GoStone stone) => CgosRuntime?.Resign(stone);
 
     private void UpdateReviewMouseRepeat(MouseState mouse, Point point)
     {
@@ -4542,140 +4261,7 @@ public partial class Game1 : Game
     private bool IsLocalPlayUseKind() =>
         _session.UseKind is GoAppUseKind.LocalPlay or GoAppUseKind.LocalApps;
 
-    private void BeginCgosMatchNotification()
-    {
-        if (_cgosMatchNotificationGameId == _cgosGameObservation.GameId)
-            return;
-
-        _cgosMatchNotificationGameId = _cgosGameObservation.GameId;
-        _cgosMatchNotificationStartedAt = DateTimeOffset.UtcNow;
-        _cgosMatchNotificationMode = IsCgosConnectionWaitingScreen()
-            ? CgosMatchNotificationMode.Countdown
-            : CgosMatchNotificationMode.Deferred;
-        _session.ActivateModalWindow(ActiveWindowId.CgosMatchNotification);
-        PlayUpcomingMatchChime();
-        GuiOperationLog.App(
-            "CGOS match notification opened",
-            $"gameId={_cgosGameObservation.GameId} mode={_cgosMatchNotificationMode}");
-    }
-
-    private void UpdateCgosMatchNotification()
-    {
-        if (_cgosMatchNotificationMode == CgosMatchNotificationMode.None)
-            return;
-
-        if (_session.IsCgosWatchingScreen &&
-            _cgosMatchNotificationGameId == _cgosGameObservation.GameId)
-        {
-            CloseCgosMatchNotification();
-            return;
-        }
-
-        if (_cgosGameObservation.IsFinished &&
-            _session.CurrentMode.Kind != GoAppModeKind.Reviewing &&
-            _session.CgosConnectionFlowKind is CgosConnectionFlowKind.Watching or CgosConnectionFlowKind.Result)
-        {
-            CloseCgosMatchNotification();
-            return;
-        }
-
-        if (_cgosMatchNotificationMode == CgosMatchNotificationMode.Countdown &&
-            !IsCgosConnectionWaitingScreen())
-        {
-            DeferCgosMatchNotification("Left CGOS connection waiting screen");
-            return;
-        }
-
-        if (_cgosMatchNotificationMode == CgosMatchNotificationMode.Countdown &&
-            GetCgosMatchNotificationAge().TotalSeconds >= CgosMatchCountdownSeconds)
-        {
-            OpenNotifiedCgosMatch("Countdown completed");
-        }
-    }
-
-    private bool TryHandleCgosMatchNotificationClick(Point point)
-    {
-        if (CgosUi is null) return false;
-        if (_cgosMatchNotificationMode == CgosMatchNotificationMode.None)
-            return false;
-
-        if (_cgosMatchNotificationMode == CgosMatchNotificationMode.Deferred)
-        {
-            if (_session.IsCgosWatchingScreen)
-                return CgosUi!.Notification.IsDeferredBannerHit(point);
-
-            if (!CgosUi!.Notification.DeferredWatchButton.IsHit(point))
-                return CgosUi!.Notification.IsDeferredBannerHit(point);
-
-            OpenNotifiedCgosMatch("Pressed deferred match notification");
-            return true;
-        }
-
-        var buttonsEnabled =
-            GetCgosMatchNotificationAge().TotalSeconds >= CgosMatchButtonDelaySeconds;
-        CgosUi!.Notification.WatchNowButton.IsEnabled = buttonsEnabled;
-        CgosUi!.Notification.WatchLaterButton.IsEnabled = buttonsEnabled;
-        if (CgosUi!.Notification.WatchNowButton.IsHit(point))
-        {
-            OpenNotifiedCgosMatch("Pressed WATCH NOW");
-            return true;
-        }
-
-        if (CgosUi!.Notification.WatchLaterButton.IsHit(point))
-        {
-            DeferCgosMatchNotification("Pressed WATCH LATER");
-            return true;
-        }
-
-        // The visible banner consumes clicks so controls behind it cannot be activated.
-        return new Rectangle(460, 28, 1000, 116).Contains(point);
-    }
-
-    private void OpenNotifiedCgosMatch(string reason)
-    {
-        GuiOperationLog.User(
-            _cgosGameObservation.IsFinished ? "Opened notified CGOS result" : "Opened notified CGOS match",
-            $"gameId={_cgosGameObservation.GameId} reason={reason}");
-        CloseCgosMatchNotification();
-        if (_session.CurrentMode.Kind == GoAppModeKind.Reviewing)
-            _session.ReturnFromReviewingToResting();
-        if (_cgosGameObservation.IsFinished)
-            StartReviewingCgosResult();
-        else
-            _session.OpenCgosWatchingScreen();
-    }
-
-    private void DeferCgosMatchNotification(string reason)
-    {
-        if (_cgosMatchNotificationMode == CgosMatchNotificationMode.None)
-            return;
-
-        _cgosMatchNotificationMode = CgosMatchNotificationMode.Deferred;
-        _cgosMatchNotificationStartedAt = DateTimeOffset.UtcNow;
-        GuiOperationLog.User(
-            "Deferred CGOS match notification",
-            $"gameId={_cgosGameObservation.GameId} reason={reason}");
-    }
-
-    private void CloseCgosMatchNotification()
-    {
-        _cgosMatchNotificationMode = CgosMatchNotificationMode.None;
-        _session.DeactivateModalWindow(ActiveWindowId.CgosMatchNotification);
-    }
-
-    private void RestoreCgosMatchNotificationAfterLeavingView()
-    {
-        if (!_cgosGameObservation.IsStarted || _cgosGameObservation.IsFinished)
-            return;
-
-        _cgosMatchNotificationGameId = _cgosGameObservation.GameId;
-        _cgosMatchNotificationMode = CgosMatchNotificationMode.Deferred;
-        _session.ActivateModalWindow(ActiveWindowId.CgosMatchNotification);
-        _cgosMatchNotificationStartedAt = DateTimeOffset.UtcNow;
-        GuiOperationLog.User(
-            "Restored CGOS match notification after leaving view",
-            $"gameId={_cgosGameObservation.GameId}");
-    }
+    private bool TryHandleCgosMatchNotificationClick(Point point) => CgosRuntime?.ClickNotification(point) == true;
 
     private bool IsCgosConnectionWaitingScreen() =>
         !_isApplicationSettingsOpen &&
@@ -4686,55 +4272,13 @@ public partial class Game1 : Game
         !_session.IsGtpEngineEditPanelOpen &&
         !_session.IsCgosAdminPlayerSelectionDialogOpen;
 
-    private TimeSpan GetCgosMatchNotificationAge() =>
-        DateTimeOffset.UtcNow - _cgosMatchNotificationStartedAt;
-
-    private static int GetCgosMatchSecondsRemaining(TimeSpan age) =>
-        Math.Max(0, (int)Math.Ceiling(CgosMatchCountdownSeconds - age.TotalSeconds));
-
     private void SendSelectedCgosAdminMatch()
     {
-        SendCgosAdminCommand($"match {_session.CgosAdminWhitePlayerName} {_session.CgosAdminBlackPlayerName}");
+        CgosRuntime?.RequestAdminMatch(_session.CgosAdminWhitePlayerName, _session.CgosAdminBlackPlayerName);
     }
 
-    private void SendCgosAdminCommand(string command)
-    {
-        try
-        {
-            var status = _cgosAdminProcess.SendCommand(command);
-            _session.SetCgosAdminProcessStatus(status, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            _session.SetCgosAdminProcessStatus("ERROR: " + ex.Message, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-    }
-
-    private void OpenCgosAdminLog()
-    {
-        try
-        {
-            var status = _cgosAdminProcess.OpenLog("code", openStandardError: false);
-            _session.SetCgosAdminProcessStatus(status, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            _session.SetCgosAdminProcessStatus("ERROR: " + ex.Message, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-    }
-
-    private void TailCgosAdminLog()
-    {
-        try
-        {
-            var status = _cgosAdminProcess.TailLogWithPowerShell(openStandardError: false);
-            _session.SetCgosAdminProcessStatus(status, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            _session.SetCgosAdminProcessStatus("ERROR: " + ex.Message, _cgosAdminProcess.IsRunning, _cgosAdminProcess.LogDirectory, _cgosAdminProcess.GetRecentOutput());
-        }
-    }
+    private void OpenCgosAdminLog() => CgosRuntime?.OpenLog(null, tail: false);
+    private void TailCgosAdminLog() => CgosRuntime?.OpenLog(null, tail: true);
 
     private bool TryInputCgosConnectionEditCharacter(char character)
     {
@@ -5078,7 +4622,7 @@ public partial class Game1 : Game
     private bool TryHandleCgosHumanPlayerClick(Point point)
     {
         if (_session.SelectedCgosBlackEntryProfile?.Kind != EntryProfileKind.Human ||
-            !_cgosBlackConnectionProcess.IsRunning ||
+            CgosRuntime?.IsRunning(GoStone.Black) != true ||
             !_cgosGameObservation.IsStarted ||
             _cgosGameObservation.IsFinished ||
             _cgosGameObservation.IsReplayMode)
@@ -5096,8 +4640,7 @@ public partial class Game1 : Game
         var loginName = _session.GetCgosCredential(GoStone.Black, CgosPlayerCredentialField.LoginName);
         var humanColor = _cgosGameObservation.GetPlayerColor(loginName);
         if (humanColor == GoStone.Empty || humanColor != _cgosGameObservation.CurrentTurn ||
-            (_cgosHumanSubmittedGameId == _cgosGameObservation.GameId &&
-             _cgosHumanSubmittedMoveCount == _cgosGameObservation.MoveCount))
+            CgosRuntime?.CanSubmitHumanMove != true)
         {
             return screen.HumanPassButton.IsHit(point);
         }
@@ -5122,53 +4665,16 @@ public partial class Game1 : Game
         return true;
     }
 
-    private void SendCgosHumanMove(string vertex, GoStone humanColor)
-    {
-        try
-        {
-            var status = _cgosBlackConnectionProcess.SendCommand($"move {_cgosGameObservation.GameId} {vertex}");
-            var reflectedLocally = _cgosGameObservation.ApplyHumanMove(humanColor, vertex);
-            if (!reflectedLocally)
-            {
-                GuiOperationLog.App("CGOS human move was sent but could not be reflected locally",
-                    $"gameId={_cgosGameObservation.GameId}; vertex={vertex}; color={humanColor}");
-            }
-            else if (!GtpCoordinate.IsPass(vertex))
-            {
-                PlayPlaceStoneSound();
-            }
-            _cgosHumanSubmittedGameId = _cgosGameObservation.GameId;
-            _cgosHumanSubmittedMoveCount = _cgosGameObservation.MoveCount;
-            SetCgosPlayerConnectionProcessStatus(GoStone.Black, status, _cgosBlackConnectionProcess.IsRunning, _cgosBlackConnectionProcess);
-            GuiOperationLog.User("Submitted CGOS human move", $"gameId={_cgosGameObservation.GameId}; vertex={vertex}");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            SetCgosPlayerConnectionProcessStatus(GoStone.Black, "ERROR: " + ex.Message, _cgosBlackConnectionProcess.IsRunning, _cgosBlackConnectionProcess);
-        }
-    }
+    private void SendCgosHumanMove(string vertex, GoStone humanColor) => CgosRuntime?.SubmitHumanMove(vertex, humanColor);
 
     private void SendCgosPracticeUnexpectedGameResign()
     {
-        if (!_session.IsCgosPracticeUnexpectedGameInProgress ||
-            !_cgosWhiteConnectionProcess.IsRunning)
+        if (!_session.IsCgosPracticeUnexpectedGameInProgress || CgosRuntime?.ResignPracticeGame() != true)
         {
             _session.CancelCgosPracticeResignConfirmation();
             return;
         }
-
-        try
-        {
-            var status = _cgosWhiteConnectionProcess.SendCommand($"resign {_cgosPracticeUnexpectedGame.GameId}");
-            _session.MarkCgosPracticeResignRequested();
-            SetCgosPlayerConnectionProcessStatus(GoStone.White, status, _cgosWhiteConnectionProcess.IsRunning, _cgosWhiteConnectionProcess);
-            GuiOperationLog.User("Requested unexpected CGOS practice match resignation", $"gameId={_cgosPracticeUnexpectedGame.GameId}");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-            _session.CancelCgosPracticeResignConfirmation();
-            SetCgosPlayerConnectionProcessStatus(GoStone.White, "ERROR: " + ex.Message, _cgosWhiteConnectionProcess.IsRunning, _cgosWhiteConnectionProcess);
-        }
+        _session.MarkCgosPracticeResignRequested();
     }
 
     private enum ReviewExitAction { BackToHome, UsePosition }
@@ -7699,11 +7205,4 @@ public partial class Game1 : Game
 
         return new SoundEffect(buffer, sampleRate, AudioChannels.Mono);
     }
-}
-
-internal enum CgosMatchNotificationMode
-{
-    None,
-    Countdown,
-    Deferred,
 }

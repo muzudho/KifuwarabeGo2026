@@ -4,7 +4,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repository = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $repository
-$version = '1.2.0'
+$sourceManifest = Get-Content -Raw -LiteralPath (Join-Path $repository 'OasisGo.Connectors.Cgos.Host/connector.json') | ConvertFrom-Json
+$version = $sourceManifest.version
 $output = Join-Path $repository ('out/cgos-connector-v' + $version + '-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $output | Out-Null
 function Publish-Project([string] $Project, [string] $Destination) {

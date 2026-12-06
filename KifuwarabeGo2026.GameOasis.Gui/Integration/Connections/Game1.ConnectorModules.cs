@@ -25,14 +25,13 @@ public partial class Game1
     private IConnectorGuiModule? CgosModule => _lobbyGuiController.Connectors?.Cgos is { } package
         ? _connectorModules.GetValueOrDefault(package.Id) : null;
     private ICgosGuiPresentation? CgosUi => CgosModule as ICgosGuiPresentation;
+    private ICgosRuntime? CgosRuntime => CgosUi?.Runtime;
     private ConnectorConnectionState? _connectorConnectionState;
     private ConnectorConnectionState ConnectorConnections => _connectorConnectionState ??= new(_remoteConnections);
     private bool IsSelectedConnectorBusy => _lobbyGuiController.Connectors?.Registrations.ElementAtOrDefault(_connectorSelectedIndex) is { } selected && IsConnectorBusy(selected.Id);
     private bool IsConnectorBusy(string id)
     {
-        // The bundled provider owns primary/practice/admin slots for the current CGOS registration.
-        var owner = _lobbyGuiController.Connectors?.Cgos?.Id == id ? ConnectorRegistrationCatalog.CgosId : id;
-        return ConnectorConnections.IsBusy(id) || (owner != id && ConnectorConnections.IsBusy(owner)) ||
+        return ConnectorConnections.IsBusy(id) ||
             (_connectorModules.TryGetValue(id,out var module) && module.IsRunning);
     }
 
@@ -165,8 +164,7 @@ public partial class Game1
         return new()
         {
             GetService = type => type == typeof(CgosGuiHost) && registrationId == ConnectorRegistrationCatalog.CgosId
-                ? new CgosGuiHost(OpenCgosGameServerSelector, OpenCgosConnectionFromModule,
-                    () => ConnectorConnections.IsBusy(registrationId), DrawCgosModule) : null,
+                ? CreateCgosGuiHost() : null,
             Drawing=()=>_presentationServices!.Stationery, DrawBackground=()=>_presentationServices!.Stationery.DrawBackground(), Clipboard=_clipboardService,
             OpenFile=(title,patterns)=>_fileDialogService.OpenFile(new OpenFileDialogOptions {Title=title,Filters=[new FileDialogFilter("Configuration",patterns)],CheckFileExists=true}),
             Engines=()=>_session.GtpEngineProfiles.Select(e=>new ConnectorEngine(e.Id,e.DisplayName,e.ExecutablePath,e.WorkingDirectoryStr,e.Arguments)).ToArray(),
@@ -177,7 +175,14 @@ public partial class Game1
                 var item = _connectorModules.ContainsKey(registrationId)
                     ? _lobbyGuiController.Connectors?.Registrations.FirstOrDefault(item => item.Id == registrationId && item.Protocol == protocol)
                     : package.Protocol == protocol ? package : null;
-                return item is null?null:new(item.Id,item.DisplayName,item.Protocol,item.Transport,item.Version,item.ExecutablePath,item.ManifestPath);
+                if (item is null) return null;
+                if (item.ExecutablePath.Length > 0)
+                {
+                    var current = KifuwarabeGo2026.GameOasis.Storage.ConnectorManifestFile.LoadForExecutable(item.ExecutablePath);
+                    if (current.Id != item.Id || current.Protocol != item.Protocol || current.Transport != item.Transport)
+                        throw new InvalidDataException("Connector identity changed. Register it again.");
+                }
+                return new(item.Id,item.DisplayName,item.Protocol,item.Transport,item.Version,item.ExecutablePath,item.ManifestPath);
             },
             OpenServerSelector=(catalog, selectedId, readOnly, accept) =>
             {

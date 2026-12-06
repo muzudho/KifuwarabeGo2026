@@ -41,7 +41,7 @@ public partial class Game1
         var catalog=new OasisGo.Connectors.Cgos.Application.GameServerSelector.CgosGameServerCatalog(
             ()=>_session.CgosConnectionProfiles,profiles=>{_lobbyGuiController.SaveCgosConnections(profiles);_session.SetCgosConnectionProfiles(profiles);},
             ApplicationSettingsCgosConnectionStore.Instance.ListPath);
-        OpenGameServerSelector(catalog,selectedId,()=>_cgosBlackConnectionProcess.IsRunning||_cgosWhiteConnectionProcess.IsRunning||_cgosAdminProcess.IsRunning,
+        OpenGameServerSelector(catalog,selectedId,()=> CgosModule?.IsRunning == true,
             entry=>
             {
                 if((_gameServerReadOnly?.Invoke() ?? false) && entry.Id!=selectedId)throw new InvalidOperationException("接続中は現在の接続先を選択してください。");
