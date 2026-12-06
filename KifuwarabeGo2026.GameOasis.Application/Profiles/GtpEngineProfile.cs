@@ -20,7 +20,8 @@ public sealed class GtpEngineProfile : EngineRegistration
     [JsonIgnore] public string LogPrefix { get; set; } = "";
     public GtpEngineProfile Clone() => new() { Id=Id, DisplayName=DisplayName, DefaultCgosLoginName=DefaultCgosLoginName,
         DefaultCgosPlainTextPassword=DefaultCgosPlainTextPassword, ExecutablePath=ExecutablePath, WorkingDirectoryModel=WorkingDirectoryModel,
-        Arguments=Arguments, EnableGtpLog=EnableGtpLog, InitialPositionProfileId=InitialPositionProfileId,
+        Arguments=Arguments, VerifiedEngineProtocols=VerifiedEngineProtocols is null ? null : new(VerifiedEngineProtocols),
+        EnableGtpLog=EnableGtpLog, InitialPositionProfileId=InitialPositionProfileId,
         InitialPositionManualPreferredMethod=InitialPositionManualPreferredMethod, InitialPositionDetectedMethod=InitialPositionDetectedMethod,
         InitialPositionDetectedEngineName=InitialPositionDetectedEngineName, InitialPositionDetectedEngineVersion=InitialPositionDetectedEngineVersion,
         InitialPositionDetectedProfileId=InitialPositionDetectedProfileId, GuiOptions=new(GuiOptions ?? []), DiscoveredGuiOptions=DiscoveredGuiOptions, LogPrefix=LogPrefix };

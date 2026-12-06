@@ -9,7 +9,7 @@ public sealed record EngineSelectorEntry(string Id, string DisplayName, string S
 public enum EngineSelectorCommand
 {
     None, Cancel, Use, Add, Edit, Duplicate, Delete, Order, Settings,
-    Previous, Next, PreviousProperties, NextProperties
+    Previous, Next, PreviousProperties, NextProperties, CheckProtocol
 }
 
 /// <summary>No engine processes, storage, game rules or protocol negotiation live here.</summary>
@@ -27,10 +27,12 @@ public sealed class EngineSelectorSession
     public bool CanManage { get; set; } = true;
     public bool CanDelete { get; set; }
     public bool CanOpenSettings { get; set; }
+    public bool CanCheckProtocol { get; set; }
     public bool InspectUnavailable { get; set; }
     public string Title { get; set; } = "SELECT ENGINE";
     public string CancelLabel { get; set; } = "CANCEL";
     public string EmptyMessage { get; set; } = "NO ENGINE PROFILE";
+    public string StatusMessage { get; set; } = "";
     public EngineSelectorEntry? Selected => SelectedIndex >= 0 && SelectedIndex < Entries.Count ? Entries[SelectedIndex] : null;
     public int PageCount => Math.Max(1, (Entries.Count + PageSize - 1) / PageSize);
     public int PropertiesPageCount => Math.Max(1, ((Selected?.Properties.Fields.Count ?? 0) + PropertiesPageSize - 1) / PropertiesPageSize);
@@ -69,6 +71,7 @@ public sealed class EngineSelectorSession
         EngineSelectorCommand.Delete => !IsLoading && CanManage && CanDelete && Selected is not null,
         EngineSelectorCommand.Order => !IsLoading && CanManage && Entries.Count > 1,
         EngineSelectorCommand.Settings => !IsLoading && CanOpenSettings && Selected is not null,
+        EngineSelectorCommand.CheckProtocol => !IsLoading && CanCheckProtocol && Selected?.CanSelect == true,
         EngineSelectorCommand.Previous => !IsLoading && Page > 0,
         EngineSelectorCommand.Next => !IsLoading && Page < PageCount - 1,
         EngineSelectorCommand.PreviousProperties => !IsLoading && PropertiesPage > 0,

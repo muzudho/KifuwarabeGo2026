@@ -167,7 +167,9 @@ public partial class Game1
                 ? CreateCgosGuiHost() : null,
             Drawing=()=>_presentationServices!.Stationery, DrawBackground=()=>_presentationServices!.Stationery.DrawBackground(), Clipboard=_clipboardService,
             OpenFile=(title,patterns)=>_fileDialogService.OpenFile(new OpenFileDialogOptions {Title=title,Filters=[new FileDialogFilter("Configuration",patterns)],CheckFileExists=true}),
-            Engines=()=>_session.GtpEngineProfiles.Select(e=>new ConnectorEngine(e.Id,e.DisplayName,e.ExecutablePath,e.WorkingDirectoryStr,e.Arguments)).ToArray(),
+            Engines=()=>_session.GtpEngineProfiles.Select(e=>new ConnectorEngine(e.Id,e.DisplayName,e.ExecutablePath,e.WorkingDirectoryStr,e.Arguments)
+                { VerifiedEngineProtocols = e.VerifiedEngineProtocols is { } protocols ? new Dictionary<string, string>(protocols) : null }).ToArray(),
+            ConfirmEngineProtocol=RememberEngineProtocol,
             Entries=()=>_session.EntryProfiles.Select(e=>new ConnectorEntry(e.Id,e.DisplayName,e.Kind==EntryProfileKind.Computer,e.EngineProfileId,e.EngineOptionOverrides,e.ClientIdentityProfileIds.ToArray())).ToArray(),
             Identities=()=>_session.ClientIdentityProfiles.Select(e=>new ConnectorIdentity(e.Id,e.DisplayName,e.ConnectionProfileId,e.LoginName,e.LoginPass)).ToArray(),
             FindConnector=protocol=>
@@ -203,6 +205,21 @@ public partial class Game1
             CanStart=id=>_connectorModules.ContainsKey(registrationId) && _remoteConnections.CanStart(id),
             Started=(id,info)=>{_remoteConnections.Started(id,new(info.Connector,info.Game,info.Destination,info.Entry));}
         };
+    }
+
+    private bool RememberEngineProtocol(string engineId, string protocol, string fingerprint)
+    {
+        var profile = _session.GtpEngineProfiles.FirstOrDefault(item => item.Id == engineId);
+        if (profile is null || profile.GetLaunchConfiguration().GetFingerprint() != fingerprint)
+            return false;
+        if (profile.VerifiedEngineProtocols?.GetValueOrDefault(protocol) == fingerprint)
+            return true;
+
+        var updated = profile.Clone();
+        (updated.VerifiedEngineProtocols ??= new())[protocol] = fingerprint;
+        _lobbyGuiController.SaveGtpEngines(_session.GtpEngineProfiles.Select(item => item == profile ? updated : item));
+        profile.VerifiedEngineProtocols = updated.VerifiedEngineProtocols;
+        return true;
     }
     private void OpenConnectorModule(string id)
     {

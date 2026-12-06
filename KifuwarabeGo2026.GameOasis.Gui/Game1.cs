@@ -455,6 +455,7 @@ public partial class Game1 : Game
         CompleteGuiReleaseUpdate();
         CompleteConnectorUpdate();
         CompleteGtpEngineSelectionLoading();
+        CompleteCgosEngineProtocolCheck();
         CompleteRestoredAppProviderCheck();
         CompleteAppProviderSettingsEvaluation();
         CompleteCatalogSave();
@@ -2405,6 +2406,13 @@ public partial class Game1 : Game
             return;
         }
 
+        if (_session.PlayerSelectionPurpose == PlayerSelectionPurpose.Cgos &&
+            selectEntryScreen.CheckProtocolButton.IsHit(point) && _session.CgosDialogEntryEngine is { } engineToCheck)
+        {
+            BeginCgosEngineProtocolCheck(engineToCheck);
+            return;
+        }
+
         if (!isManagement && selectEntryScreen.MatchSettingsButton.IsHit(point) &&
             _session.PlayerDialogSelectionIndex >= 0 && _session.PlayerDialogSelectionIndex < _session.EntryProfiles.Count &&
             _session.EntryProfiles[_session.PlayerDialogSelectionIndex].Kind == EntryProfileKind.Computer)
@@ -2477,7 +2485,7 @@ public partial class Game1 : Game
         }
 
         if (selectEntryScreen.GetEntryItemHit(point, _session.PlayerSelectionPageIndex, GoAppSession.PlayerSelectionPageSize, _session.EntryProfiles.Count) is { } index)
-            _session.SelectPlayerDialogItem(index);
+            _session.SelectPlayerDialogItem(_session.PlayerSelectionOrder[index]);
     }
 
     private void UpdateTextBoxMouseDrag(MouseState mouse, Point point)
@@ -3759,7 +3767,6 @@ public partial class Game1 : Game
         _previousCgosConnectionKeyboard = keyboard;
     }
 
-    private void ToggleCgosPlayerConnectionProcess(GoStone stone) => CgosRuntime?.Toggle(stone);
     private void ToggleCgosAdminProcess() => CgosRuntime?.Toggle(null);
     private void OpenCgosPlayerConnectionLog(GoStone stone) => CgosRuntime?.OpenLog(stone, tail: false);
     private void TailCgosPlayerConnectionLog(GoStone stone) => CgosRuntime?.OpenLog(stone, tail: true);
@@ -5381,7 +5388,12 @@ public partial class Game1 : Game
     private void OpenCgosGtpEngineSelectionDialog(GoStone stone)
     {
         _session.OpenCgosGtpEngineSelectionDialog(stone);
-        BeginGtpEngineSelectionLoading("play", "player");
+        if (_pendingLobbySettingsEngineId is not { } id) return;
+        _pendingLobbySettingsEngineId = null;
+        var index = _session.GtpEngineProfiles.ToList().FindIndex(profile => profile.Id == id);
+        if (!_session.CanSelectGtpEngineForCurrentApp(index)) return;
+        _session.SelectGtpEngineDialogItem(index);
+        _session.OpenLobbyEngineSettings();
     }
 
     private void OpenAppProviderGtpEngineSelectionDialog(string appId)
@@ -5584,6 +5596,11 @@ public partial class Game1 : Game
 
     private void RefreshCurrentGtpEngineAppCompatibilities()
     {
+        if (_session.IsGtpEngineSelectionForCgos)
+        {
+            _session.RefreshCgosEngineChoices();
+            return;
+        }
         if (_session.IsProtocolNeutralEngineSelection)
         {
             _session.SetGtpEngineAppCompatibilities(_session.GtpEngineProfiles.Select(_ =>
@@ -5633,8 +5650,14 @@ public partial class Game1 : Game
             return true;
         }
 
-        if (_session.IsGtpEngineCompatibilityLoading)
+        if (selector.IsLoading)
             return true;
+
+        if (command == SharedEngineSelectorCommand.CheckProtocol && _session.GtpEngineDialogSelectionIndex >= 0)
+        {
+            BeginCgosEngineProtocolCheck(_session.GtpEngineProfiles[_session.GtpEngineDialogSelectionIndex]);
+            return true;
+        }
 
         if (!_session.IsGtpEngineManagement && command == SharedEngineSelectorCommand.Use)
         {

@@ -1,8 +1,9 @@
 namespace KifuwarabeGo2026.GameOasis.Application.Profiles;
 
 using System.Text.Json.Serialization;
+using global::GameOasis.Shared.EngineSelector;
 
-/// <summary>Executable registration only. No protocol detection, engine options, or server credentials.</summary>
+/// <summary>Launch information and positive observations supplied by connectors.</summary>
 public class EngineRegistration
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -12,8 +13,20 @@ public class EngineRegistration
     [JsonPropertyName("workingDirectory")]
     public string WorkingDirectoryStr { get => WorkingDirectoryModel.Value; set => WorkingDirectoryModel = WorkingDirectoryModel.FromString(value); }
     public string Arguments { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? VerifiedEngineProtocols { get; set; }
+
+    public EngineLaunchConfiguration GetLaunchConfiguration() => new(ExecutablePath, WorkingDirectoryStr, Arguments);
+
+    public IReadOnlyList<string> GetConfirmedProtocols()
+    {
+        if (VerifiedEngineProtocols is null || GetLaunchConfiguration().GetFingerprint() is not { } fingerprint)
+            return [];
+        return VerifiedEngineProtocols.Where(pair => pair.Value == fingerprint).Select(pair => pair.Key).ToArray();
+    }
 
     public EngineRegistration ToRegistration() => new()
     { Id = Id, DisplayName = DisplayName, ExecutablePath = ExecutablePath,
-      WorkingDirectoryModel = WorkingDirectoryModel, Arguments = Arguments };
+      WorkingDirectoryModel = WorkingDirectoryModel, Arguments = Arguments,
+      VerifiedEngineProtocols = VerifiedEngineProtocols is null ? null : new(VerifiedEngineProtocols) };
 }

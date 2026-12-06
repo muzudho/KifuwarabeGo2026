@@ -42,6 +42,8 @@ public sealed class SelectEntryPresenter
         if (!session.IsPlayerSelectionDialogOpen) return;
         var screen = SelectEntryScreen.Default;
         var management = session.PlayerSelectionPurpose == PlayerSelectionPurpose.Management;
+        var cgos = session.PlayerSelectionPurpose == PlayerSelectionPurpose.Cgos;
+        var order = session.PlayerSelectionOrder;
         screen.SelectButton.Label = management ? "CLOSE" : "SELECT";
         screen.CancelButton.IsEnabled = !management;
         var pageCount = Math.Max(1, (int)Math.Ceiling(session.EntryProfiles.Count / (double)GoAppSession.PlayerSelectionPageSize));
@@ -78,8 +80,8 @@ public sealed class SelectEntryPresenter
         var start = session.PlayerSelectionPageIndex * GoAppSession.PlayerSelectionPageSize;
         for (var slot = 0; slot < GoAppSession.PlayerSelectionPageSize; slot++)
         {
-            var index = start + slot;
-            if (index >= session.EntryProfiles.Count) break;
+            if (start + slot >= order.Count) break;
+            var index = order[start + slot];
             var bounds = PlayerSelectionItemBounds(slot);
             var selected = index == session.PlayerDialogSelectionIndex;
             var hovered = bounds.Contains(mousePoint);
@@ -93,6 +95,8 @@ public sealed class SelectEntryPresenter
             drawingContext.DrawFittedText(player.DisplayName, new Rectangle(bounds.X + 58, bounds.Y + 6, bounds.Width - 78, 32), Color.White, 0.50f);
             var detail = session.GetPlayerSelectionDetail(index);
             var detailText = player.Kind == EntryProfileKind.Computer ? $"ENGINE: {detail}" : detail;
+            if (cgos && player.Kind == EntryProfileKind.Computer)
+                detailText += $" / {session.CgosEntryProtocolStatus(index)}";
             if (player.Kind == EntryProfileKind.Computer)
                 drawingContext.DrawEngineIcon(new Vector2(bounds.X + 66, bounds.Y + 55));
             else
@@ -152,6 +156,12 @@ public sealed class SelectEntryPresenter
         if (!management && session.PlayerDialogSelectionIndex >= 0 && session.PlayerDialogSelectionIndex < session.EntryProfiles.Count &&
             session.EntryProfiles[session.PlayerDialogSelectionIndex].Kind == EntryProfileKind.Computer)
             screen.MatchSettingsButton.Draw(mousePoint, drawingContext);
+        if (cgos && session.CgosDialogEntryEngine is not null)
+        {
+            screen.CheckProtocolButton.IsEnabled = !session.IsCgosEngineProtocolChecking;
+            screen.CheckProtocolButton.Label = session.IsCgosEngineProtocolChecking ? "確認中…" : "プロトコル再確認";
+            screen.CheckProtocolButton.Draw(mousePoint, drawingContext);
+        }
         screen.PreviousButton.Draw(mousePoint, drawingContext);
         drawingContext.DrawFittedText($"{session.PlayerSelectionPageIndex + 1} / {pageCount}", PlayerSelectionPageNumberBounds, new Color(227, 224, 210), 0.44f);
         screen.NextButton.Draw(mousePoint, drawingContext);

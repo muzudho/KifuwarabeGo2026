@@ -25,6 +25,7 @@ public static class GtpEngineCatalogDocumentCodec
             profile.Id = registration.Id; profile.DisplayName = registration.DisplayName;
             profile.ExecutablePath = registration.ExecutablePath; profile.WorkingDirectoryModel = registration.WorkingDirectoryModel;
             profile.Arguments = registration.Arguments;
+            profile.VerifiedEngineProtocols = registration.VerifiedEngineProtocols;
             return profile;
         }).ToList();
         var requiresSave = profiles.Any(profile => string.IsNullOrWhiteSpace(profile.Id));
@@ -51,7 +52,7 @@ public static class GtpEngineCatalogDocumentCodec
         {
             // Legacy Go defaults survive a round trip, outside the protocol-neutral registrations.
             var node = JsonSerializer.SerializeToNode(profile, JsonOptions)!.AsObject();
-            foreach (var key in new[] { "id", "displayName", "executablePath", "workingDirectory", "arguments" }) node.Remove(key);
+            foreach (var key in new[] { "id", "displayName", "executablePath", "workingDirectory", "arguments", "verifiedEngineProtocols" }) node.Remove(key);
             if (profile.GuiOptions.Count > 0 || !profile.EnableGtpLog || profile.InitialPositionProfileId != "auto" ||
                 profile.InitialPositionManualPreferredMethod is not null || profile.InitialPositionDetectedMethod is not null ||
                 profile.DefaultCgosLoginName.Length > 0 || profile.DefaultCgosPlainTextPassword.Length > 0)

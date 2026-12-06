@@ -42,7 +42,7 @@ public sealed partial class GoAppSession
         PlayerSelectionTargetStone = stone;
         var currentId = stone == GoStone.Black ? CgosBlackEntryProfileId : CgosWhiteEntryProfileId;
         PlayerDialogSelectionIndex = _playerProfiles.FindIndex(profile => string.Equals(profile.Id, currentId, StringComparison.Ordinal));
-        PlayerSelectionPageIndex = Math.Max(0, PlayerDialogSelectionIndex) / PlayerSelectionPageSize;
+        RefreshCgosEngineChoices();
         SelectDialogDefaultClientIdentity();
     }
 

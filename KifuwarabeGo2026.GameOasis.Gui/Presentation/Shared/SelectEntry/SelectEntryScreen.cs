@@ -26,6 +26,7 @@ public sealed class SelectEntryScreen
     public Rectangle ClientIdentityListBounds { get; } = new(970, 270, 700, 510);
     public Rectangle PageNumberBounds { get; } = new(610, 790, 64, 32);
     public Button MatchSettingsButton { get; } = new(new Rectangle(1100, 880, 330, 48), "MATCH SETTINGS", 0.32f);
+    public Button CheckProtocolButton { get; } = new(new Rectangle(650, 880, 400, 48), "プロトコル再確認", 0.34f);
     public Button CancelButton { get; }
     public Button SelectButton { get; }
     public Button PreviousButton { get; }

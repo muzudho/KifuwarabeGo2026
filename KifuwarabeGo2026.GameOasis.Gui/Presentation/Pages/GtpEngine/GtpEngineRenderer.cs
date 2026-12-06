@@ -207,7 +207,8 @@ public sealed class GtpEngineRenderer
 
     public static int? GetGtpEngineSelectionDialogListItemHit(Point point, GoAppSession session)
     {
-        return EngineSelectorScreen.HitItem(point, session.GetEngineSelector());
+        return EngineSelectorScreen.HitItem(point, session.GetEngineSelector()) is { } index
+            ? session.GetEngineCatalogIndex(index) : null;
     }
 
 

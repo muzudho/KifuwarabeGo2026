@@ -76,7 +76,7 @@ internal static class EngineSelectorChecks
     private static void CheckHostAdapter()
     {
         var app = new GoAppSession();
-        app.SetGtpEngineProfiles([new GtpEngineProfile { Id = "usi", DisplayName = "USI engine", ExecutablePath = "fixture.exe" }]);
+        app.SetGtpEngineProfiles([new GtpEngineProfile { Id = "usi", DisplayName = "USI engine", ExecutablePath = Environment.ProcessPath! }]);
         app.OpenGtpEngineManagementDialog();
         var selector = app.GetEngineSelector();
         Require(selector.Selected?.Id == "usi" && selector.IsManagement && selector.Selected.Properties.Fields.All(f => f.Id != "app"), "Management uses shared neutral properties");
@@ -87,10 +87,10 @@ internal static class EngineSelectorChecks
         app.CommitGtpEngineSelectionDialog();
         Require(app.PlayerEditDraft.EngineProfileId == "usi", "Shared selection returns to the existing entry editor");
         app.OpenCgosGtpEngineSelectionDialog(KifuwarabeGo2026.Reference.PlayDomain.Go.GoStone.Black);
-        app.SetGtpEngineAppCompatibilities([new(GtpEngineAppCompatibilityKind.Supported, "GTP READY")]);
         app.SelectGtpEngineDialogItem(0);
-        Require(app.GetEngineSelector().Selected?.Properties.Field("app").ReadOnly == true && app.GetEngineSelector().CanUse, "CGOS supplies its own compatibility property");
-        app.BeginGtpEngineCompatibilityLoading();
+        Require(app.GetEngineSelector().Selected?.Properties.Field("app").ReadOnly == true && app.GetEngineSelector().CanUse &&
+            app.GetEngineSelector().Selected?.Status == "GTP 未確認", "CGOS supplies its own protocol status and permits unverified engines");
+        app.IsCgosEngineProtocolChecking = true;
         Require(!app.GetEngineSelector().CanUse, "CGOS compatibility loading blocks shared confirmation");
     }
 

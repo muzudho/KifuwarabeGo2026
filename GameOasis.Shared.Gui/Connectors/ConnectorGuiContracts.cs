@@ -7,7 +7,10 @@ using Microsoft.Xna.Framework.Input;
 using StationeryUI.MonoGame;
 using StationeryUI.Platform;
 
-public sealed record ConnectorEngine(string Id, string Name, string Executable, string? Directory, string Arguments);
+public sealed record ConnectorEngine(string Id, string Name, string Executable, string? Directory, string Arguments)
+{
+    public IReadOnlyDictionary<string, string>? VerifiedEngineProtocols { get; init; }
+}
 public sealed record ConnectorEntry(string Id, string Name, bool IsComputer, string EngineId,
     IReadOnlyDictionary<string, string> Options, IReadOnlyList<string> IdentityIds);
 public sealed record ConnectorIdentity(string Id, string Name, string? DestinationId, string Login, string Password) { public override string ToString()=>"Connector identity: "+Id; }
@@ -24,6 +27,7 @@ public sealed class ConnectorGuiContext
     public required IClipboardService Clipboard { get; init; }
     public required Func<string, string[], string?> OpenFile { get; init; }
     public required Func<IReadOnlyList<ConnectorEngine>> Engines { get; init; }
+    public Func<string, string, string, bool>? ConfirmEngineProtocol { get; init; }
     public required Func<IReadOnlyList<ConnectorEntry>> Entries { get; init; }
     public required Func<IReadOnlyList<ConnectorIdentity>> Identities { get; init; }
     public required Func<string, ConnectorPackage?> FindConnector { get; init; }

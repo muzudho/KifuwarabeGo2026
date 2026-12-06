@@ -39,6 +39,7 @@ public sealed partial class GoAppSession
         EngineSelectionPurpose = GtpEngineSelectionPurpose.CgosPlayer;
         GtpEngineSelectionAppId = "play";
         OpenGtpEngineSelectionDialogCore(stone);
+        RefreshCgosEngineChoices();
     }
 
     public void OpenPlayerEditGtpEngineSelectionDialog()
@@ -105,7 +106,7 @@ public sealed partial class GoAppSession
 
         if (EngineSelectionPurpose == GtpEngineSelectionPurpose.Management)
             selectedIndex = _gtpEngineProfiles.Count > 0 ? 0 : -1;
-        GtpEngineDialogSelectionIndex = EngineSelectionPurpose is GtpEngineSelectionPurpose.AppProvider or GtpEngineSelectionPurpose.PlayerEdit or GtpEngineSelectionPurpose.Management
+        GtpEngineDialogSelectionIndex = EngineSelectionPurpose is GtpEngineSelectionPurpose.AppProvider or GtpEngineSelectionPurpose.PlayerEdit or GtpEngineSelectionPurpose.Management or GtpEngineSelectionPurpose.CgosPlayer
             ? selectedIndex >= 0 && selectedIndex < _gtpEngineProfiles.Count ? selectedIndex : -1
             : CanSelectGtpEngineForCurrentApp(selectedIndex) ? selectedIndex : -1;
         GtpEngineSelectionPageIndex = Math.Max(0, selectedIndex) / GtpEngineSelectionPageSize;
@@ -116,8 +117,12 @@ public sealed partial class GoAppSession
         if (index < 0 || index >= _gtpEngineProfiles.Count)
             throw new ArgumentOutOfRangeException(nameof(index), index, "GTP engine index is out of range.");
         var selector = GetEngineSelector();
-        if (selector.Inspect(index)) GtpEngineDialogSelectionIndex = selector.SelectedIndex;
+        var displayIndex = IsGtpEngineSelectionForCgos ? Array.IndexOf(CgosEngineSelectionOrder, index) : index;
+        if (selector.Inspect(displayIndex)) GtpEngineDialogSelectionIndex = index;
     }
+
+    public int GetEngineCatalogIndex(int displayIndex) =>
+        IsGtpEngineSelectionForCgos ? CgosEngineSelectionOrder[displayIndex] : displayIndex;
 
     public void CommitGtpEngineSelectionDialog()
     {
@@ -169,8 +174,9 @@ public sealed partial class GoAppSession
     public bool CanSelectGtpEngineForCurrentApp(int index) =>
         index >= 0 &&
         index < _gtpEngineProfiles.Count &&
-        index < _gtpEngineAppCompatibilities.Count &&
-        _gtpEngineAppCompatibilities[index].CanSelect;
+        (IsGtpEngineSelectionForCgos
+            ? CgosEngineChoice(_gtpEngineProfiles[index].Id).Priority < 3
+            : index < _gtpEngineAppCompatibilities.Count && _gtpEngineAppCompatibilities[index].CanSelect);
 
     public GtpEngineAppCompatibility GetGtpEngineAppCompatibility(int index) =>
         index >= 0 && index < _gtpEngineAppCompatibilities.Count

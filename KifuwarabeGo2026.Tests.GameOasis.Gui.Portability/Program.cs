@@ -19,6 +19,8 @@ internal static class Program
             Console.Out.Flush(); _ = Console.ReadLine(); return 0;
         }
         if (args is ["--engine-selector"]) { EngineSelectorChecks.Run(); return 0; }
+        if (args is ["--engine-protocol"]) { EngineProtocolChecks.Run().GetAwaiter().GetResult(); return 0; }
+        if (args is ["--engine-protocol-fixture", var protocolMarker, var reply]) return EngineProtocolChecks.Fixture(protocolMarker, reply);
         if (args is ["--game-server-selector"]) { GameServerSelectorChecks.Run(); return 0; }
         if (args is ["--common-forms"]) { CommonFormsChecks.Run(); return 0; }
         if (args is ["--universal-forms"]) { UniversalFormsChecks.Run(); return 0; }

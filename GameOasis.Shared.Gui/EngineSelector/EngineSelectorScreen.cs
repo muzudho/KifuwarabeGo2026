@@ -36,6 +36,7 @@ public static class EngineSelectorScreen
         EngineSelectorCommand.Delete => new(620, 874, 100, 44),
         EngineSelectorCommand.Order => new(740, 874, 120, 44),
         EngineSelectorCommand.Settings => new(950, 874, 280, 44),
+        EngineSelectorCommand.CheckProtocol => new(1248, 874, 402, 44),
         EngineSelectorCommand.PreviousProperties => new(1450, 816, 90, 44),
         EngineSelectorCommand.NextProperties => new(1560, 816, 90, 44),
         _ => Rectangle.Empty
@@ -50,6 +51,7 @@ public static class EngineSelectorScreen
         if (session.CanManage)
             foreach (var command in new[] { EngineSelectorCommand.Add, EngineSelectorCommand.Edit, EngineSelectorCommand.Duplicate, EngineSelectorCommand.Delete, EngineSelectorCommand.Order }) yield return command;
         if (session.CanOpenSettings) yield return EngineSelectorCommand.Settings;
+        if (session.CanCheckProtocol) yield return EngineSelectorCommand.CheckProtocol;
         if (session.PropertiesPageCount > 1)
         {
             yield return EngineSelectorCommand.PreviousProperties;
@@ -120,6 +122,8 @@ public static class EngineSelectorScreen
             else draw.DrawText("NO ENGINE", new(PropertiesBounds.X + 24, PropertiesBounds.Y + 24), Color.White, .5f);
         }
         draw.DrawText($"PAGE {session.Page + 1} / {session.PageCount}", new(600, 817), new Color(227, 224, 210), .42f);
+        if (session.StatusMessage.Length > 0)
+            draw.DrawFittedText(session.StatusMessage, new(270, 197, 1050, 36), new Color(255, 211, 138), .34f);
         if (session.PropertiesPageCount > 1)
             draw.DrawText($"PAGE {session.PropertiesPage + 1} / {session.PropertiesPageCount}", new(1200, 817), new Color(227, 224, 210), .36f);
         foreach (var command in Visible(session))
@@ -130,6 +134,7 @@ public static class EngineSelectorScreen
                 EngineSelectorCommand.Previous or EngineSelectorCommand.PreviousProperties => "PREV",
                 EngineSelectorCommand.NextProperties => "NEXT",
                 EngineSelectorCommand.Settings => "MATCH SETTINGS",
+                EngineSelectorCommand.CheckProtocol => "プロトコル再確認",
                 _ => command.ToString().ToUpperInvariant()
             };
             draw.DrawButton(CommandBounds(command), label, false, mouse, session.IsEnabled(command), command is EngineSelectorCommand.Duplicate or EngineSelectorCommand.Settings ? .3f : .38f);
