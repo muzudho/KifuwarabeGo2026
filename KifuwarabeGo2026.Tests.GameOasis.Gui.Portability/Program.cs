@@ -126,6 +126,7 @@ internal static class Program
                 return 0;
             }
             EngineSwitchingChecks.Run();
+            EngineProtocolChecks.Run().GetAwaiter().GetResult();
             PortabilityChecks.Run();
             LobbyPortalChecks.Run();
                 ConnectorRegistrationChecks.Run();

@@ -781,7 +781,7 @@ internal static class PortabilityChecks
     private static void VerifyEntryEngineOptions()
     {
         var tag = GtpEngineGuiOptions.EngineTagId;
-        var engine = new GtpEngineProfile { Id = "shared", ExecutablePath = "any-engine.exe", GuiOptions = new() { [tag] = "base" } };
+        var engine = new GtpEngineProfile { Id = "shared", ExecutablePath = Environment.ProcessPath!, GuiOptions = new() { [tag] = "base" } };
         var session = new GoAppSession(); session.SetGtpEngineProfiles([engine]);
         session.SetClientIdentityProfiles([new ClientIdentityProfile { Id = "test-identity" }]);
         session.SetEntryProfiles([
