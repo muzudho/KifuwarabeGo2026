@@ -55,11 +55,15 @@ public sealed record EngineProtocolCheckResult(bool Confirmed, string Message);
 /// <summary>The caller supplies the protocol's request and the response that proves support.</summary>
 public static class EngineProtocolCheck
 {
+    public static Task<EngineProtocolCheckResult> RunAsync(EngineLaunchConfiguration launch,
+        string command, Func<string, bool> confirms, CancellationToken cancellation = default) =>
+        RunAsync(launch, command, confirms, TimeSpan.FromSeconds(10), cancellation);
+
     public static async Task<EngineProtocolCheckResult> RunAsync(EngineLaunchConfiguration launch,
-        string command, Func<string, bool> confirms, CancellationToken cancellation = default)
+        string command, Func<string, bool> confirms, TimeSpan timeout, CancellationToken cancellation)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        deadline.CancelAfter(timeout);
         var token = deadline.Token;
         if (launch.ResolveExecutable() is not { } path) return new(false, "実行ファイルが見つかりません。");
         var start = new ProcessStartInfo
@@ -85,9 +89,9 @@ public static class EngineProtocolCheck
             var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
             try
             {
-                await process.StandardInput.WriteLineAsync(command.AsMemory(), token).ConfigureAwait(false);
-                await process.StandardInput.FlushAsync(token).ConfigureAwait(false);
-                while (await process.StandardOutput.ReadLineAsync(token).ConfigureAwait(false) is { } line)
+                await process.StandardInput.WriteLineAsync(command.AsMemory(), token).WaitAsync(token).ConfigureAwait(false);
+                await process.StandardInput.FlushAsync(token).WaitAsync(token).ConfigureAwait(false);
+                while (await process.StandardOutput.ReadLineAsync(token).AsTask().WaitAsync(token).ConfigureAwait(false) is { } line)
                     if (confirms(line.Trim())) return new(true, "");
                 return new(false, "確認応答の前にエンジンが終了しました。");
             }

@@ -3769,6 +3769,8 @@ public partial class Game1 : Game
 
     private void ToggleCgosAdminProcess() => CgosRuntime?.Toggle(null);
     private void OpenCgosPlayerConnectionLog(GoStone stone) => CgosRuntime?.OpenLog(stone, tail: false);
+
+    private void ToggleCgosPlayerConnectionProcess(GoStone stone) => CgosRuntime?.Toggle(stone);
     private void TailCgosPlayerConnectionLog(GoStone stone) => CgosRuntime?.OpenLog(stone, tail: true);
 
     private void RefreshCgosWifiConnection()

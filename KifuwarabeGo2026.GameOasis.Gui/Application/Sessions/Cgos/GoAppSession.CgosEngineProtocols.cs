@@ -13,9 +13,6 @@ public sealed partial class GoAppSession
     private readonly Dictionary<string, (int Priority, string Status)> _cgosEngineChoices = new();
     public bool IsCgosEngineProtocolChecking { get; set; }
 
-    public int GetCgosEnginePriority(GtpEngineProfile engine, string? fingerprint) =>
-        _cgosEngineProtocols.Priority(fingerprint, engine.VerifiedEngineProtocols?.GetValueOrDefault(CgosEngineProtocol.Id) == fingerprint);
-
     public GtpEngineProfile? CgosDialogEntryEngine =>
         PlayerSelectionPurpose == PlayerSelectionPurpose.Cgos && PlayerDialogSelectionIndex >= 0 &&
         PlayerDialogSelectionIndex < _playerProfiles.Count && _playerProfiles[PlayerDialogSelectionIndex].Kind == EntryProfileKind.Computer &&
