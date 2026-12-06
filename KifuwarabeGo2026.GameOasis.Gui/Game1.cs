@@ -1,3 +1,4 @@
+using OasisGo.TournamentRules;
 using SharedEngineSelectorCommand = global::GameOasis.Shared.EngineSelector.EngineSelectorCommand;
 using SharedEngineSelectorScreen = global::GameOasis.Shared.Gui.EngineSelector.EngineSelectorScreen;
 using global::StationeryUI.MonoGame;
@@ -87,7 +88,7 @@ public partial class Game1 : Game
         _lobbyInput.SetCatalog(new[] {
             new LobbyHomeItem(LobbyHomeTarget.Connections, "接続状況", "接続を保ったまま切り替え・対局を見る・切断", LobbyHomeAccent.Platform),
             new LobbyHomeItem(LobbyHomeTarget.AnotherLobby, "別のロビーを開く", "登録情報をコピーした別設定で開発・操作", LobbyHomeAccent.Platform),
-        }.Concat(LobbyHomePresenter.Catalog.Where(item => item.Target != LobbyHomeTarget.OnlineMatch || cgos is not null)).Concat(
+        }.Concat(LobbyHomePresenter.Catalog.Take(1)).Concat(LocalApplicationMenu()).Concat(LobbyHomePresenter.Catalog.Skip(1).Where(item => item.Target != LobbyHomeTarget.OnlineMatch || cgos is not null)).Concat(
             (_lobbyGuiController.Connectors?.Registrations ?? []).Where(item=>item.Protocol!="CGOS" || item.Id!=cgos?.Id).Select(item=>
                 new LobbyHomeItem(LobbyHomeTarget.Connector, _connectorModules.TryGetValue(item.Id,out var module)?module.Title:item.DisplayName,
                     _connectorModules.TryGetValue(item.Id,out var loaded)?loaded.Caption:"外部コネクター",LobbyHomeAccent.Formal,item.Id))).ToArray());
@@ -475,6 +476,16 @@ public partial class Game1 : Game
             Exit();
         }
 
+        if(_tournamentRuleSelector is null && _session.IsTournamentRulesSelectionDialogOpen)
+        {
+            _session.CancelTournamentRulesSelectionDialog();OpenGoTournamentRuleSelector();
+        }
+        if(_tournamentRuleSelector is { } tournamentSelector)
+        {
+            tournamentSelector.UpdateKeyboard(keyboard,gameTime,_clipboardService,acceptsInput);
+            if(acceptsInput)UpdateScreenshotKeyboardInput(keyboard);
+            UpdateMouseInput();_previousKeyboard=keyboard;base.Update(gameTime);return;
+        }
         EnsureGameServerSelector();
         if(_gameServerSelector is { } serverSelector)
         {
@@ -947,7 +958,9 @@ public partial class Game1 : Game
             ? new Point(-1, -1)
             : Mouse.GetState().Position;
         var gameOasisBridge = _gameOasisComposition?.PlayingBridge;
-        if(_gameServerSelector is { } serverSelector && _presentationServices is not null)
+        if(_tournamentRuleSelector is { } tournamentSelector && _presentationServices is not null)
+            tournamentSelector.Draw(_presentationServices.Stationery,backgroundMousePosition,_presentationServices.Stationery.DrawBackground);
+        else if(_gameServerSelector is { } serverSelector && _presentationServices is not null)
             serverSelector.Draw(_presentationServices.Stationery,backgroundMousePosition,_presentationServices.Stationery.DrawBackground);
         else if (_presentationServices is not null && gameOasisBridge?.Board is { } gameOasisBoard)
         {
@@ -1195,6 +1208,12 @@ public partial class Game1 : Game
             }
             _previousMouse = mouse;
             return;
+        }
+        if(_tournamentRuleSelector is { } tournamentSelector)
+        {
+            if(_previousMouse.LeftButton==ButtonState.Released && mouse.LeftButton==ButtonState.Pressed)
+                tournamentSelector.Click(point,_presentationServices!.Stationery);
+            _previousMouse=mouse;return;
         }
         if(_gameServerSelector is { } selector)
         {
@@ -3069,6 +3088,10 @@ public partial class Game1 : Game
             var action = _lobbyInput.Activate(homeTarget);
             switch (action)
             {
+                case LobbyHomeAction.RegisterLocalApplication: RegisterLocalApplication(); break;
+                case LobbyHomeAction.OpenLocalApplication:
+                    if(LobbyPortalLayout.HitCard(point,_lobbyInput.Home.VisibleItems.Count) is { } appSlot && _lobbyInput.Home.VisibleItems[appSlot].ModuleId is { } appId)OpenLocalApplication(appId);
+                    break;
                 case LobbyHomeAction.OpenLocalMatch:
                     GuiOperationLog.User("Pressed Local Match button", "Navigate from title to local-match setup");
                     _session.SelectUseKind(GoAppUseKind.LocalPlay);
@@ -3683,7 +3706,7 @@ public partial class Game1 : Game
 
     private void OpenTournamentRulesSelectionDialog()
     {
-        _session.OpenTournamentRulesSelectionDialog();
+        OpenGoTournamentRuleSelector();
     }
 
     private bool TryHandleCgosConnectionEditPanelClick(Point point)
@@ -4433,6 +4456,7 @@ public partial class Game1 : Game
 
     private void OnTextInput(object? sender, TextInputEventArgs e)
     {
+        if(_tournamentRuleSelector is { } tournamentSelector){tournamentSelector.InputCharacter(e.Character);return;}
         if(_gameServerSelector is { } selector){selector.InputCharacter(e.Character);return;}
         if (TryInputConnectorModuleCharacter(e.Character)) return;
         if (_isCommentEditorOpen)
@@ -6906,7 +6930,7 @@ public partial class Game1 : Game
 
     private string GetCurrentScreenState()
     {
-        var screen = _gameServerSelector is { } selector ? selector.Session.IsEditing ? "GameServers/Properties" : "GameServers/Select" : _isConnectionsOpen ? "Connections/List"
+        var screen = _tournamentRuleSelector is { } tournamentSelector ? tournamentSelector.Session.IsEditing ? "TournamentRules/Properties" : "TournamentRules/Select" : _gameServerSelector is { } selector ? selector.Session.IsEditing ? "GameServers/Properties" : "GameServers/Select" : _isConnectionsOpen ? "Connections/List"
             : IsConnectorModuleOpen
             ? ActiveConnectorModule!.ScreenPath
             : _isConnectorRegistrationOpen ? "Connectors/Registration"
@@ -6963,6 +6987,7 @@ public partial class Game1 : Game
 
     private string GetScreenBreadcrumb()
     {
+        if(_tournamentRuleSelector is { } tournamentSelector)return "LOBBY  >  TOURNAMENT RULES"+(tournamentSelector.Session.IsEditing ? "  >  PROPERTIES" : "");
         if(_gameServerSelector is { } selector)return "LOBBY  >  GAME SERVERS  >  "+selector.Session.Catalog.Definition.Title+(selector.Session.IsEditing ? "  >  PROPERTIES" : "");
         if (_isConnectionsOpen) return "LOBBY  >  CONNECTIONS";
         if (IsConnectorModuleOpen)
@@ -7074,6 +7099,7 @@ public partial class Game1 : Game
             Window.ClientSizeChanged -= OnWindowClientSizeChanged;
             Deactivated -= OnGameDeactivated;
             _localMatchProcessLaunch?.Dispose();
+            DisposeLocalApplicationHandles();
             _remoteConnections.Dispose();
             foreach (var (id, lifetime) in _connectorModuleLifetimes) ReleaseConnectorGuiModule(id, lifetime);
             _connectorModules.Clear();

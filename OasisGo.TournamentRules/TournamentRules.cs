@@ -1,6 +1,4 @@
-namespace KifuwarabeGo2026.GameOasis.Gui.Application.Local.Resting.TournamentRule;
-
-using KifuwarabeGo2026.GameOasis.Gui.Application;
+namespace OasisGo.TournamentRules;
 
 using System;
 using System.Globalization;
@@ -169,10 +167,3 @@ public sealed class TournamentRulesJsonConverter : JsonConverter<TournamentRules
         $"{Math.Clamp((int)time.TotalHours, 0, 999):00}:{time.Minutes:00}:{time.Seconds:00}";
 }
 
-public enum TournamentRulesNumericField
-{
-    MainTimeHours,
-    MainTimeMinutes,
-    MainTimeSeconds,
-    MoveLimit,
-}

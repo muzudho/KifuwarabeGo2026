@@ -8,6 +8,8 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["--local-applications"]) { LocalApplicationChecks.Run(); return 0; }
+        if (args is ["--game-oasis-launch", var localAppRequestPath]) return LocalApplicationChecks.Fixture(localAppRequestPath);
         if (args is ["--switch-engine-fixture", var slot]) return EngineSwitchingChecks.Fixture(slot);
         if (args is ["--gtp-engine-switching", var gtpWrapperDirectory]) { EngineSwitchingChecks.RunGtp(gtpWrapperDirectory); return 0; }
         if (args is ["--engine-switching"]) { EngineSwitchingChecks.Run(); return 0; }
@@ -28,6 +30,7 @@ internal static class Program
         if (args is ["--connector-updates-published"]) { ConnectorUpdateChecks.CheckPublished().GetAwaiter().GetResult(); return 0; }
         if (args is ["--remote-sessions"]) { RemoteSessionChecks.Run().GetAwaiter().GetResult(); return 0; }
         if (args is ["--registration-probe-fixture", var marker]) { File.WriteAllText(marker, "unexpected engine launch"); return 0; }
+        if (args is ["--tournament-rules"]) { TournamentRuleChecks.Run(); return 0; }
         if (args is ["--connector-busy"]) { ConnectorBusyChecks.Run().GetAwaiter().GetResult(); return 0; }
         if (args is ["--connector-reload"]) { ConnectorReloadChecks.Run(); return 0; }
         if (args is ["--connector-reload", var manifest]) { ConnectorReloadChecks.Run(manifest); return 0; }

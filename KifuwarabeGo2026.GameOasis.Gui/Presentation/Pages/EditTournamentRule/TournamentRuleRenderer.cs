@@ -1,3 +1,4 @@
+using OasisGo.TournamentRules;
 namespace KifuwarabeGo2026.GameOasis.Gui.Presentation.GoApps.Formal.LocalMatch.Interval.TournamentRules;
 
 using KifuwarabeGo2026.GameOasis.Gui.Presentation;

@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="OasisGo.TournamentRules/OasisGo.TournamentRules.csproj" />
   <Project Path="GameOasis.Shared/GameOasis.Shared.csproj" />
   <Project Path="GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj" />
   <Project Path="OasisGo.Connectors.Cgos.Protocol/OasisGo.Connectors.Cgos.Protocol.csproj" />

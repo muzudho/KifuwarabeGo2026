@@ -15,7 +15,7 @@ public static class LobbyProfileCloner
     {
         var destination = Path.Combine(Path.GetFullPath(profilesRoot), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(destination);
-        foreach (var relative in new[] { "Players/player-list.json", "Targets/target-list.json", "Connectors/connector-list.json" })
+        foreach (var relative in new[] { "Players/player-list.json", "Targets/target-list.json", "Connectors/connector-list.json", "local-applications.local.json" })
         {
             var source = Path.Combine(sourceRoot, relative); if (!File.Exists(source)) continue;
             var target = Path.Combine(destination, relative); Directory.CreateDirectory(Path.GetDirectoryName(target)!); File.Copy(source, target);

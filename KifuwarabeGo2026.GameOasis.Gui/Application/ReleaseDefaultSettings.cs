@@ -1,3 +1,4 @@
+using OasisGo.TournamentRules;
 namespace KifuwarabeGo2026.GameOasis.Gui.Application;
 
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.ConnectionTarget;
@@ -59,7 +60,7 @@ public sealed class ReleaseDefaultSettings
             settings.TournamentRuleSettings ??= new TournamentRuleDefaultSettings();
             settings.EngineSettings ??= new EngineDefaultSettings();
             settings.CgosConnectionSettings ??= new CgosConnectionDefaultSettings();
-            settings.TournamentRuleSettings.TournamentRules ??= [];
+            settings.TournamentRuleSettings.TournamentRules ??= GoTournamentRuleDefaults.Create();
             settings.EngineSettings.GtpEngines ??= [];
             settings.CgosConnectionSettings.CgosConnections ??= [];
             return settings;
@@ -100,7 +101,7 @@ public sealed class ReleaseDefaultSettings
 
 public sealed class TournamentRuleDefaultSettings
 {
-    public List<TournamentRules> TournamentRules { get; set; } = [];
+    public List<TournamentRules> TournamentRules { get; set; } = GoTournamentRuleDefaults.Create();
 }
 
 public sealed class EngineDefaultSettings

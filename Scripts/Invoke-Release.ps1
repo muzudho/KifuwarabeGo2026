@@ -111,6 +111,7 @@ if ($status.Count -gt 0 -and -not $AllowDirty) {
 }
 
 $versionProjects = @(
+    'OasisGo.TournamentRules/OasisGo.TournamentRules.csproj',
     'GameOasis.Shared/GameOasis.Shared.csproj',
     'GameOasis.Shared.Gui/GameOasis.Shared.Gui.csproj',
     'OasisGo.Connectors.Cgos.Application/OasisGo.Connectors.Cgos.Application.csproj',

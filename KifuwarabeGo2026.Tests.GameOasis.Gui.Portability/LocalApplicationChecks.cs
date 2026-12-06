@@ -1,0 +1,53 @@
+namespace KifuwarabeGo2026.Tests.GameOasis.Gui.Portability;
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Diagnostics;
+using System.Text.Json;
+using global::GameOasis.Shared.LocalApplications;
+using KifuwarabeGo2026.LobbyGui.Application;
+using KifuwarabeGo2026.LobbyGui.MonoGame;
+using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.Title;
+
+internal static class LocalApplicationChecks
+{
+    public static void Run()
+    {
+        var directory=Path.Combine(Path.GetTempPath(),"Oasis app launch "+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
+        var assembly=Assembly.GetExecutingAssembly().Location;
+        var manifestPath=Path.Combine(Path.GetDirectoryName(assembly)!,Guid.NewGuid().ToString("N")+".local.json");
+        try
+        {
+            var definition=new LocalApplicationManifest(1,"fixture.app","将棋テスト","independent local app",Path.GetFileName(assembly));
+            File.WriteAllText(manifestPath,JsonSerializer.Serialize(definition,LocalApplicationRequest.Json));
+            var catalog=new LocalApplicationCatalog(Path.Combine(directory,"apps.local.json"));
+            Require(catalog.Load().Count==0,"fresh catalog is empty");catalog.Register(manifestPath);catalog.Register(manifestPath);
+            Require(catalog.Load().Count==1,"register is idempotent by application ID");
+            var request=new LocalApplicationRequest(1,Guid.NewGuid().ToString("N"),[new("engine","Maple","C:/engines/maple.exe","--a \"two words\"","C:/engines",["USI"])],[new("entry","Maple entry","engine",new System.Collections.Generic.Dictionary<string,string>{{"Threads","3"}})]);
+            var path=Path.Combine(directory,"launch with spaces.local.json");var json=JsonSerializer.Serialize(request,LocalApplicationRequest.Json);File.WriteAllText(path,json);
+            Require(!json.Contains("password",StringComparison.OrdinalIgnoreCase)&&!json.Contains("identity",StringComparison.OrdinalIgnoreCase)&&!json.Contains("login",StringComparison.OrdinalIgnoreCase),"launch contract has no remote credentials");
+            var info=LocalApplicationManifest.Read(manifestPath).StartInfo(manifestPath,path);info.CreateNoWindow=true;
+            using(var process=Process.Start(info)!)
+            {if(!process.WaitForExit(15000)){process.Kill(true);throw new Exception("Local app fixture did not exit");}Require(process.ExitCode==0,"local app process exits successfully");}
+            Require(File.ReadAllText(path+".ack")==request.RequestId,"manifest launch passes intact request path to actual child process");
+            var navigation=new LobbyNavigationController();var items=new[]{new LobbyHomeItem(LobbyHomeTarget.LocalApplication,"A","",LobbyHomeAccent.Formal,"app-a"),new LobbyHomeItem(LobbyHomeTarget.LocalApplication,"B","",LobbyHomeAccent.Formal,"app-b")};
+            var input=new LobbyHomeInputCoordinator(navigation,items);
+            for(var i=0;i<2;i++)
+            {
+                var point=LobbyPortalLayout.Card(i).Center;var target=TitleScreen.Default.GetHomeTargetHit(point,input.Home);
+                Require(target==LobbyHomeTarget.LocalApplication&&input.Activate(target.Value)==LobbyHomeAction.OpenLocalApplication,"dynamic local app card routes through lobby action");
+                Require(input.Home.VisibleItems[LobbyPortalLayout.HitCard(point,2)!.Value].ModuleId==items[i].ModuleId,"multiple applications keep distinct IDs");
+            }
+            var escaped=definition with{Executable="../escape.exe"};File.WriteAllText(manifestPath,JsonSerializer.Serialize(escaped,LocalApplicationRequest.Json));
+            Reject(()=>LocalApplicationManifest.Read(manifestPath),"package escape is rejected");
+            catalog.Remove("fixture.app");Require(catalog.Load().Count==0,"application registration can be removed");
+            Console.WriteLine("PASS: local application registration, dynamic lobby cards, independent child launch, paths with spaces and credential-free request");
+        }
+        finally{if(File.Exists(manifestPath))File.Delete(manifestPath);Directory.Delete(directory,true);}
+    }
+    public static int Fixture(string path)
+    {var request=LocalApplicationRequest.Read(path);File.WriteAllText(path+".ack",request.RequestId);return 0;}
+    private static void Require(bool value,string message){if(!value)throw new Exception(message);}
+    private static void Reject(Action action,string message){try{action();}catch(FormatException){return;}throw new Exception(message);}
+}

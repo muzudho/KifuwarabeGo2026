@@ -42,6 +42,8 @@ public sealed class LobbyHomeInputCoordinator
 
         switch (target)
         {
+            case LobbyHomeTarget.LocalApplication: return _catalog.Any(item=>item.Target==target) ? LobbyHomeAction.OpenLocalApplication : LobbyHomeAction.None;
+            case LobbyHomeTarget.RegisterLocalApplication: return LobbyHomeAction.RegisterLocalApplication;
             case LobbyHomeTarget.LocalMatch:
                 return LobbyHomeAction.OpenLocalMatch;
             case LobbyHomeTarget.Connections: return _catalog.Any(item => item.Target == target) ? LobbyHomeAction.OpenConnections : LobbyHomeAction.None;
@@ -81,4 +83,6 @@ public enum LobbyHomeAction
     OpenConnector,
     OpenConnections,
     OpenAnotherLobby,
+    OpenLocalApplication,
+    RegisterLocalApplication,
 }

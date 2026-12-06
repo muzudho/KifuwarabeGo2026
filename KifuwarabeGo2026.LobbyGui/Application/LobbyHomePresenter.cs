@@ -86,6 +86,8 @@ public enum LobbyHomeTarget
     Connector,
     Connections,
     AnotherLobby,
+    LocalApplication,
+    RegisterLocalApplication,
 }
 
 public enum LobbyHomeAccent

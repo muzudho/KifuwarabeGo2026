@@ -1,4 +1,4 @@
-namespace KifuwarabeGo2026.GameOasis.Gui.Application;
+namespace OasisGo.TournamentRules;
 
 public enum GoRuleKind
 {

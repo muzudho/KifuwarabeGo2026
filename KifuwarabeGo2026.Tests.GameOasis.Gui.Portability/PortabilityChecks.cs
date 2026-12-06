@@ -1,3 +1,4 @@
+using OasisGo.TournamentRules;
 using global::StationeryUI.Platform;
 namespace KifuwarabeGo2026.Tests.GameOasis.Gui.Portability;
 
@@ -61,6 +62,8 @@ internal static class PortabilityChecks
 
     public static void Run()
     {
+        LocalApplicationChecks.Run();
+        TournamentRuleChecks.Run();
         EngineRegistrationChecks.Run();
         ConnectorBusyChecks.Run().GetAwaiter().GetResult();
         ConnectorModuleChecks.Run();
@@ -2919,7 +2922,7 @@ internal static class PortabilityChecks
         var settings = new ApplicationSettings();
         Require(
             settings.TournamentRules.Count == 3,
-            "Default tournament rules must be loaded from default-settings.json.");
+            "Default tournament rules must be supplied by OasisGo.TournamentRules (legacy overrides remain supported).");
         Require(
             ReleaseDefaultSettings.Current.SchemaVersion == ReleaseDefaultSettings.CurrentSchemaVersion,
             "Release default settings schema version is incorrect.");

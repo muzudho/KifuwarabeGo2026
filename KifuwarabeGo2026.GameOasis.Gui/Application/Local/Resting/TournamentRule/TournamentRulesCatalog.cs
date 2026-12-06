@@ -1,3 +1,4 @@
+using OasisGo.TournamentRules;
 namespace KifuwarabeGo2026.GameOasis.Gui.Application.Local.Resting.TournamentRule;
 
 using KifuwarabeGo2026.GameOasis.Application.Catalogs;
@@ -12,19 +13,15 @@ using System.Text.Json;
 public sealed class TournamentRulesCatalog : ITournamentRulesCatalog
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly PlaySpaceConfigurationCatalog _catalog;
+    private PlaySpaceConfigurationCatalog _catalog => PlaySpaceConfigurationCatalog.Load(ApplicationSettingsTournamentRulesStore.Instance);
 
-    private TournamentRulesCatalog(PlaySpaceConfigurationCatalog catalog)
-    {
-        _catalog = catalog;
-        Rules = catalog.Profiles.Select(FromProfile).ToList();
-    }
+    private TournamentRulesCatalog() { }
 
     public string ListPath => _catalog.ListPath;
-    public IReadOnlyList<TournamentRules> Rules { get; }
+    public IReadOnlyList<TournamentRules> Rules => _catalog.Profiles.Select(FromProfile).ToList();
 
     public static TournamentRulesCatalog LoadFromDefaultLocation() =>
-        new(PlaySpaceConfigurationCatalog.Load(ApplicationSettingsTournamentRulesStore.Instance));
+        new();
 
     public void Save(TournamentRules rules) => _catalog.Save(ToProfile(NormalizeForApplicationSettings(rules)));
     public void Delete(TournamentRules rules) => _catalog.Delete(rules.Id);
