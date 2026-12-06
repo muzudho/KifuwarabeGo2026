@@ -1,9 +1,8 @@
-namespace KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Watching;
+namespace KifuwarabeGo2026.GameOasis.Gui.Application.Local.Playing;
 
 using KifuwarabeGo2026.FormalAdapter.Gtp.Protocol;
-using KifuwarabeGo2026.GameOasis.Gui.Application.Local.Playing;
 
-internal static class CgosMoveAnalysisParser
+public static class GoMoveAnalysisTextParser
 {
     public static GoMoveAnalysis? Parse(string? json, string playedVertex) =>
         CgosGtpMoveAnalysisParser.Parse(json, playedVertex) is { } analysis

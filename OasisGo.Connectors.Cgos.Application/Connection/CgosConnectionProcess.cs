@@ -1,7 +1,7 @@
 namespace KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect;
 
-using KifuwarabeGo2026.GameOasis.Gui.Application;
-using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.ConnectionTarget;
+using KifuwarabeGo2026.GameOasis.Application.Profiles;
+using OasisGo.Connectors.Cgos.Application;
 using OasisGo.Connectors.Cgos.Protocol.Observability;
 using OasisGo.Connectors.Cgos.Protocol.Compatibility;
 using System;
@@ -18,8 +18,7 @@ public sealed class CgosConnectionProcess : IDisposable
 {
     private readonly Func<string?>? _registeredExecutable;
     private readonly string _logFolderName;
-    private readonly IDesktopLauncher _desktopInstaller;
-    private readonly IPlatformExecutableService _platformExecutableService;
+    private readonly CgosConnectionServices _services;
     private readonly object _outputLock = new();
     private readonly Queue<string> _recentOutput = new();
     private readonly Queue<string> _pendingOutput = new();
@@ -68,12 +67,10 @@ public sealed class CgosConnectionProcess : IDisposable
     }
 
     public CgosConnectionProcess(
-        IDesktopLauncher desktopInstaller,
-        IPlatformExecutableService platformExecutableService,
+        CgosConnectionServices services,
         string logFolderName = "", Func<string?>? registeredExecutable = null)
     {
-        _desktopInstaller = desktopInstaller;
-        _platformExecutableService = platformExecutableService;
+        _services = services;
         _logFolderName = logFolderName.Trim();
         _registeredExecutable = registeredExecutable;
     }
@@ -152,7 +149,7 @@ public sealed class CgosConnectionProcess : IDisposable
             : whiteEngineProfile is not null && blackEngineProfile is null
                 ? "PracticePlayer"
                 : "Players";
-        LogDirectory = Path.Combine(ApplicationSettings.Current.LogRootDirectory, "Cgos", runLabel);
+        LogDirectory = Path.Combine(_services.LogRootDirectory(), "Cgos", runLabel);
         Directory.CreateDirectory(LogDirectory);
         _guiLogPath = Path.Combine(LogDirectory, $"gui-{runLabel.ToLowerInvariant()}-{_startedAt:yyyyMMdd-HHmmss}.log");
         _standardErrorLogPath = Path.Combine(LogDirectory, $"standard-error-{runLabel.ToLowerInvariant()}-{_startedAt:yyyyMMdd-HHmmss}.log");
@@ -201,7 +198,7 @@ public sealed class CgosConnectionProcess : IDisposable
         var repositoryRoot = FindRepositoryRoot();
         var executablePath = GetCgosCommunicationExecutablePath(repositoryRoot);
 
-        LogDirectory = Path.Combine(ApplicationSettings.Current.LogRootDirectory, "Cgos", "Admin");
+        LogDirectory = Path.Combine(_services.LogRootDirectory(), "Cgos", "Admin");
         Directory.CreateDirectory(LogDirectory);
         _guiLogPath = Path.Combine(LogDirectory, $"gui-admin-{_startedAt:yyyyMMdd-HHmmss}.log");
         _standardErrorLogPath = Path.Combine(LogDirectory, $"standard-error-admin-{_startedAt:yyyyMMdd-HHmmss}.log");
@@ -469,18 +466,17 @@ public sealed class CgosConnectionProcess : IDisposable
         string openedWith;
         if (!opensFile)
         {
-            _desktopInstaller.OpenDirectory(targetPath);
+            _services.OpenDirectory(targetPath);
             openedWith = "file manager";
         }
         else if (string.IsNullOrWhiteSpace(app))
         {
-            _desktopInstaller.OpenTextFile(targetPath);
+            _services.OpenTextFile(targetPath);
             openedWith = "text editor";
         }
         else
         {
-            var result = _desktopInstaller.OpenFileWithPreferredApplication(targetPath, app.Trim());
-            openedWith = result == DesktopOpenResult.PreferredApplication
+            openedWith = _services.OpenFileWithPreferredApplication(targetPath, app.Trim())
                 ? app.Trim()
                 : "default application";
         }
@@ -498,7 +494,7 @@ public sealed class CgosConnectionProcess : IDisposable
             targetPath = EnsureGuiLogFile();
         }
 
-        _desktopInstaller.TailTextFile(targetPath, "CGOS log tail");
+        _services.TailTextFile(targetPath, "CGOS log tail");
 
         AddOutput("# Tailing CGOS log with PowerShell: " + Path.GetFileName(targetPath));
         return openStandardError ? "TAIL STDERR LOG" : "TAIL LOG";
@@ -954,7 +950,7 @@ public sealed class CgosConnectionProcess : IDisposable
 
     private string GetDefaultLogDirectory()
     {
-        var baseDirectory = Path.Combine(ApplicationSettings.Current.LogRootDirectory, "Cgos");
+        var baseDirectory = Path.Combine(_services.LogRootDirectory(), "Cgos");
         return string.IsNullOrWhiteSpace(_logFolderName)
             ? baseDirectory
             : Path.Combine(baseDirectory, _logFolderName);
@@ -964,7 +960,7 @@ public sealed class CgosConnectionProcess : IDisposable
     {
         var registered = _registeredExecutable?.Invoke();
         if (!string.IsNullOrWhiteSpace(registered)) return Path.GetFullPath(registered);
-        var executableFileName = _platformExecutableService.GetFileName(
+        var executableFileName = _services.ExecutableFileName(
             "KifuwarabeGo2026.Reference.Communication.Cgos.Host");
         var bundledExecutablePath = Path.Combine(
             AppContext.BaseDirectory,

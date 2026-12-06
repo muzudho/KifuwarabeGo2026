@@ -1241,6 +1241,14 @@ internal static class PortabilityChecks
             "The Game Oasis local-match lifecycle operation did not complete within the smoke-test timeout.");
     }
 
+    internal static void VerifyCgosConnectorMigration()
+    {
+        VerifyCgosStructuredObservation();
+        VerifyCgosResultReviewRecord();
+        VerifyCgosHumanMoveReflection();
+        VerifyCgosPracticeUnexpectedGameState();
+    }
+
     private static void VerifyCgosResultReviewRecord()
     {
         var observation = new CgosGameObservation();

@@ -2,6 +2,7 @@ namespace KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.C
 
 using KifuwarabeGo2026.GameOasis.Gui.Application.Local.Playing;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
+using KifuwarabeGo2026.FormalAdapter.Gtp.Go;
 using OasisGo.Connectors.Cgos.Protocol.Observability;
 using OasisGo.Connectors.Cgos.Protocol.Go;
 using OasisGo.Connectors.Cgos.Protocol.Compatibility;
@@ -303,8 +304,8 @@ public sealed class CgosGameObservation
             _koPoint = null;
         }
 
-        var analysis = CgosMoveAnalysisParser.Parse(analysisJson, vertex);
-        var comment = CgosMoveAnalysisParser.ParseComment(analysisJson);
+        var analysis = GoMoveAnalysisTextParser.Parse(analysisJson, vertex);
+        var comment = GoMoveAnalysisTextParser.ParseComment(analysisJson);
         TimeSpan? timeLeftAfterMove = null;
         if (long.TryParse(remainingTimeMilliseconds, out var remainingMilliseconds))
         {

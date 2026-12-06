@@ -20,6 +20,8 @@ using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.EntryProfiles;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.HeadUpDisplay;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.LiveBoardPreview;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.RightSidePanel;
+using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.PlayersComponent;
+using KifuwarabeGo2026.Reference.PlayRoomGui.Go;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.SelectEntry;
 using StationeryUI.MonoGame;
 using KifuwarabeGo2026.LobbyGui.Application;
@@ -35,7 +37,8 @@ public sealed class GoPresentationRenderer : System.IDisposable
     private readonly BoardRenderer _boardRenderer;
     private readonly MoveTrendChartRenderer _moveTrendChartRenderer;
     private readonly PopupTrendChartRenderer _popupTrendChartRenderer;
-    private readonly CgosWatchingRenderer _cgosWatchingRenderer;
+    private readonly CgosWatchingRenderer _cgosWatchingRenderer = new();
+    private readonly SgfAutoSaveCheckBox _cgosSgfAutoSaveCheckBox = new();
     private readonly GtpEngineRenderer _gtpEngineRenderer;
     private readonly CgosLoginRenderer _cgosLoginRenderer;
     private readonly TitleScreenRenderer _titleScreenRenderer;
@@ -43,14 +46,13 @@ public sealed class GoPresentationRenderer : System.IDisposable
 
     public GoPresentationRenderer(KfwStationeryDrawingTools drawingContext, BoardRenderer boardRenderer,
         MoveTrendChartRenderer moveTrendChartRenderer, PopupTrendChartRenderer popupTrendChartRenderer,
-        CgosWatchingRenderer cgosWatchingRenderer, GtpEngineRenderer gtpEngineRenderer,
+        GtpEngineRenderer gtpEngineRenderer,
         CgosLoginRenderer cgosLoginRenderer, TitleScreenRenderer titleScreenRenderer)
     {
         _drawingContext = drawingContext;
         _boardRenderer = boardRenderer;
         _moveTrendChartRenderer = moveTrendChartRenderer;
         _popupTrendChartRenderer = popupTrendChartRenderer;
-        _cgosWatchingRenderer = cgosWatchingRenderer;
         _gtpEngineRenderer = gtpEngineRenderer;
         _cgosLoginRenderer = cgosLoginRenderer;
         _titleScreenRenderer = titleScreenRenderer;
@@ -73,8 +75,67 @@ public sealed class GoPresentationRenderer : System.IDisposable
         _drawingContext.End();
     }
 
-    public void DrawCgosWatch(GoAppSession session, CgosGameObservation observation, Point mousePoint) =>
-        CgosWatchPage.Default.Draw(_cgosWatchingRenderer, _drawingContext, session, observation, mousePoint);
+    public void DrawCgosWatch(GoAppSession session, CgosGameObservation observation, Point mousePoint)
+    {
+        var drawing = new CgosWatchDrawing(
+            session.IsReviewChartPopupOpen,
+            session.IsSgfAutoSaveAvailable,
+            !session.IsReviewChartPopupOpen && !observation.IsFinished && session.SelectedCgosBlackEntryProfile?.Kind == EntryProfileKind.Human
+                ? session.GetCgosCredential(GoStone.Black, CgosPlayerCredentialField.LoginName) : null,
+            RightSidePanelLayout.PrimaryValueX,
+            state => DrawCgosBoard(session, state),
+            DrawCgosPlayers,
+            (state, mouse) => _moveTrendChartRenderer.DrawCgos(_drawingContext, session, state, mouse),
+            (state, mouse) => _popupTrendChartRenderer.DrawCgos(_drawingContext, session, state, mouse),
+            (state, mouse) => _popupTrendChartRenderer.DrawReplayNavigationControls(
+                _drawingContext, state.DisplayMoveIndex, state.MoveCount, mouse,
+                showBackToLive: !state.IsFinished, backToLiveLabel: "BACK TO LIVE"),
+            mouse => _popupTrendChartRenderer.DrawReplayEditIconButton(_drawingContext, mouse),
+            (bounds, mouse) => _cgosSgfAutoSaveCheckBox.Draw(bounds, session, mouse, _drawingContext));
+        _cgosWatchingRenderer.Draw(_drawingContext, drawing, observation, mousePoint);
+    }
+
+    private void DrawCgosBoard(GoAppSession session, CgosGameObservation observation)
+    {
+        var surface = _boardRenderer.DrawBoardSurface(_drawingContext, observation.BoardSize);
+        var viewState = CgosPlayRoomViewStateAdapter.Create(observation);
+        var presentation = GoBoardPresenter.Create(
+            viewState,
+            BoardRenderer.CreateBoardGeometry(observation.BoardSize));
+        _boardRenderer.DrawBoardRenAnalysis(
+            session.RenParseDisplayMode,
+            observation.BoardSize,
+            observation.GetStone,
+            observation.ParseRens,
+            () => _boardRenderer.DrawStones(presentation),
+            surface.Start,
+            surface.Cell);
+        if (!session.IsRenParseDisplayEnabled)
+            _boardRenderer.DrawLastMoveMarker(presentation.LastMoveMarker);
+        if (!observation.IsReplayMode)
+            _boardRenderer.DrawKoMarker(presentation);
+
+        _boardRenderer.DrawBoardFrameHighlights(surface.Outer);
+    }
+
+    private void DrawCgosPlayers(CgosGameObservation observation, int x, int y, int width)
+    {
+        PlayersComponent.Default.DrawBothPlayers(_drawingContext,
+            x,
+            y,
+            width,
+            observation.BlackPlayerName,
+            observation.WhitePlayerName,
+            observation.BlackElapsedTime,
+            observation.WhiteElapsedTime,
+            observation.MainTime,
+            observation.BlackAgehama,
+            observation.WhiteAgehama,
+            observation.CurrentTurn,
+            minimal: true,
+            blackLiveElapsed: observation.BlackLiveElapsedTime,
+            whiteLiveElapsed: observation.WhiteLiveElapsedTime);
+    }
 
     public void DrawCgosLogin(GoAppSession session, Point mousePoint) =>
         CgosLoginPage.Default.Draw(_cgosLoginRenderer, _drawingContext, session, mousePoint);

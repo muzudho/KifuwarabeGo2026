@@ -1,22 +1,10 @@
 namespace KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.OnlineMatch.Cgos.Watch;
 
-using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Watching;
-using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.ConnectionTarget;
-using KifuwarabeGo2026.GameOasis.Gui.Application.Local.Playing;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
-using KifuwarabeGo2026.Reference.PlayRoomGui.Go;
 using StationeryUI.MonoGame.Controls.Headline;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.OnlineMatch.Cgos.Watch;
 using Microsoft.Xna.Framework;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.RightSidePanel;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.PlayersComponent;
-using Microsoft.Xna.Framework.Graphics;
 using System;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.Board;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.BoardLens;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.MoveTrendChart;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.PopupTrendChart;
 using StationeryUI.MonoGame;
 
 /// <summary>
@@ -24,85 +12,48 @@ using StationeryUI.MonoGame;
 /// </summary>
 public sealed class CgosWatchingRenderer
 {
-    private readonly BoardRenderer _boardRenderer;
-    private readonly MoveTrendChartRenderer _moveTrendChartRenderer;
-    private readonly PopupTrendChartRenderer _popupTrendChartRenderer;
-    private readonly Action<RenParseDisplayMode, int, Func<int, int, GoStone>, Func<GoRenParseResult>, Action, Vector2, float> _drawRenAnalysis;
     private KfwStationeryDrawingTools _drawingContext = null!;
 
-    public CgosWatchingRenderer(BoardRenderer boardRenderer, MoveTrendChartRenderer moveTrendChartRenderer,
-        PopupTrendChartRenderer popupTrendChartRenderer,
-        Action<RenParseDisplayMode, int, Func<int, int, GoStone>, Func<GoRenParseResult>, Action, Vector2, float> drawRenAnalysis)
-    {
-        _boardRenderer = boardRenderer;
-        _moveTrendChartRenderer = moveTrendChartRenderer;
-        _popupTrendChartRenderer = popupTrendChartRenderer;
-        _drawRenAnalysis = drawRenAnalysis;
-    }
     /// <summary>
     /// CGOS 対局の観戦・結果画面を描画します。
     /// </summary>
     /// <param name="session"></param>
     /// <param name="observation"></param>
     /// <param name="mousePosition"></param>
-    public void Draw(KfwStationeryDrawingTools drawingContext, GoAppSession session, CgosGameObservation observation, Point mousePosition)
+    public void Draw(KfwStationeryDrawingTools drawingContext, CgosWatchDrawing drawing, CgosGameObservation observation, Point mousePosition)
     {
         _drawingContext = drawingContext;
         var mousePoint = drawingContext.ToVirtualPoint(mousePosition);
         drawingContext.Begin();
 
         drawingContext.DrawBackground();
-        var surface = _boardRenderer.DrawBoardSurface(drawingContext, observation.BoardSize);
-        var viewState = CgosPlayRoomViewStateAdapter.Create(observation);
-        var presentation = GoBoardPresenter.Create(
-            viewState,
-            BoardRenderer.CreateBoardGeometry(observation.BoardSize));
-        _drawRenAnalysis(
-            session.RenParseDisplayMode,
-            observation.BoardSize,
-            observation.GetStone,
-            observation.ParseRens,
-            () => _boardRenderer.DrawStones(presentation),
-            surface.Start,
-            surface.Cell);
-        if (!session.IsRenParseDisplayEnabled)
-            _boardRenderer.DrawLastMoveMarker(presentation.LastMoveMarker);
-        if (!observation.IsReplayMode)
-            _boardRenderer.DrawKoMarker(presentation);
-
-        _boardRenderer.DrawBoardFrameHighlights(surface.Outer);
+        drawing.DrawBoard(observation);
         if (!observation.IsFinished)
         {
             DrawBroadcastStatusBadge(_drawingContext,
                 observation.IsReplayMode ? "REPLAY" : "LIVE",
-                session.IsReviewChartPopupOpen);
+                drawing.IsReviewChartPopupOpen);
         }
-        if (!session.IsReviewChartPopupOpen)
+        if (!drawing.IsReviewChartPopupOpen)
         {
-            DrawCgosWatchingSidePanel(session, observation, mousePoint);
+            DrawCgosWatchingSidePanel(drawing, observation, mousePoint);
             if (observation.IsReplayMode)
             {
-                _popupTrendChartRenderer.DrawReplayNavigationControls(
-                    _drawingContext,
-                    observation.DisplayMoveIndex,
-                    observation.MoveCount,
-                    mousePoint,
-                    showBackToLive: !observation.IsFinished,
-                    backToLiveLabel: "BACK TO LIVE");
+                drawing.DrawReplayNavigation(observation, mousePoint);
             }
             else if (observation.IsStarted)
             {
-                _popupTrendChartRenderer.DrawReplayEditIconButton(_drawingContext, mousePoint);
+                drawing.DrawReplayEditIcon(mousePoint);
             }
         }
         else
         {
-            _popupTrendChartRenderer.DrawCgos(_drawingContext, session, observation, mousePoint);
+            drawing.DrawPopupTrend(observation, mousePoint);
         }
         drawingContext.End();
     }
 
-    private void DrawCgosWatchingSidePanel(GoAppSession session, CgosGameObservation observation, Point mousePoint)
+    private void DrawCgosWatchingSidePanel(CgosWatchDrawing drawing, CgosGameObservation observation, Point mousePoint)
     {
         var panel = new Rectangle(1102, 78, 760, 924);
         FillRect(new Rectangle(panel.X + 16, panel.Y + 18, panel.Width, panel.Height), new Color(0, 0, 0, 120));
@@ -121,34 +72,19 @@ public sealed class CgosWatchingRenderer
             0.34f);
 
         DrawVerticalResultSection(new Rectangle(1144, 276, 668, 200), "PLAYERS", new Color(76, 91, 126));
-        PlayersComponent.Default.DrawBothPlayers(_drawingContext,
-            1144,
-            284,
-            668,
-            observation.BlackPlayerName,
-            observation.WhitePlayerName,
-            observation.BlackElapsedTime,
-            observation.WhiteElapsedTime,
-            observation.MainTime,
-            observation.BlackAgehama,
-            observation.WhiteAgehama,
-            observation.CurrentTurn,
-            minimal: true,
-            blackLiveElapsed: observation.BlackLiveElapsedTime,
-            whiteLiveElapsed: observation.WhiteLiveElapsedTime);
+        drawing.DrawPlayers(observation, 1144, 284, 668);
 
-        _moveTrendChartRenderer.DrawCgos(_drawingContext, session, observation, mousePoint);
+        drawing.DrawMoveTrend(observation, mousePoint);
 
         if (observation.IsFinished)
         {
             DrawVerticalResultSection(new Rectangle(1144, 852, 668, 48), "RESULT", new Color(80, 48, 38));
-            DrawCgosResultRow(new Rectangle(1164, 852, 628, 42), observation.Result);
+            DrawCgosResultRow(new Rectangle(1164, 852, 628, 42), observation.Result, drawing.PrimaryValueX);
 
             DrawVerticalResultSection(new Rectangle(1144, 912, 668, 68), "ACTION", new Color(91, 82, 105));
             screen.ReviewButton.Draw(mousePoint, _drawingContext);
-            if (session.IsSgfAutoSaveAvailable)
-                screen.SgfAutoSaveCheckBox.Draw(
-                    screen.ExportSgfButton.Bounds, session, mousePoint, _drawingContext);
+            if (drawing.IsSgfAutoSaveAvailable)
+                drawing.DrawSgfAutoSave(screen.ExportSgfButton.Bounds, mousePoint);
             else
                 screen.ExportSgfButton.Draw(mousePoint, _drawingContext);
         }
@@ -161,9 +97,8 @@ public sealed class CgosWatchingRenderer
                 observation.IsReplayMode ? "WATCHING REPLAY" : "WATCHING LIVE GAME",
                 new Color(62, 112, 105),
                 observation.IsReplayMode ? new Color(137, 201, 255) : new Color(99, 223, 185));
-            if (session.SelectedCgosBlackEntryProfile?.Kind == EntryProfileKind.Human)
+            if (drawing.HumanLoginName is { } loginName)
             {
-                var loginName = session.GetCgosCredential(GoStone.Black, CgosPlayerCredentialField.LoginName);
                 var humanColor = observation.GetPlayerColor(loginName);
                 screen.HumanPassButton.IsEnabled = !observation.IsReplayMode && humanColor == observation.CurrentTurn;
                 screen.HumanResignButton.IsEnabled = !observation.IsReplayMode;
@@ -177,7 +112,7 @@ public sealed class CgosWatchingRenderer
     /// <summary>
     /// CGOS の勝敗表現を、共通の結果行と石アイコンで描画します。
     /// </summary>
-    private void DrawCgosResultRow(Rectangle bounds, string result)
+    private void DrawCgosResultRow(Rectangle bounds, string result, int primaryValueX)
     {
         DrawResultLabel(bounds, "RESULT", new Color(80, 48, 38));
 
@@ -185,11 +120,11 @@ public sealed class CgosWatchingRenderer
         if (trimmed.Length >= 2 && trimmed[1] == '+' &&
             (trimmed[0] is 'B' or 'b' or 'W' or 'w'))
         {
-            _drawingContext.DrawStoneValue(RightSidePanelLayout.PrimaryValueX, bounds.Center.Y, trimmed[2..], trimmed[0] is 'B' or 'b', new Color(99, 223, 185));
+            _drawingContext.DrawStoneValue(primaryValueX, bounds.Center.Y, trimmed[2..], trimmed[0] is 'B' or 'b', new Color(99, 223, 185));
             return;
         }
 
-        DrawFittedText(trimmed, new Rectangle(RightSidePanelLayout.PrimaryValueX, bounds.Y + 6, bounds.Right - RightSidePanelLayout.PrimaryValueX - 18, bounds.Height - 12), new Color(99, 223, 185), 0.58f);
+        DrawFittedText(trimmed, new Rectangle(primaryValueX, bounds.Y + 6, bounds.Right - primaryValueX - 18, bounds.Height - 12), new Color(99, 223, 185), 0.58f);
     }
 
     public void DrawBroadcastStatusBadge(KfwStationeryDrawingTools drawingContext, string label, bool chartPopup = false)

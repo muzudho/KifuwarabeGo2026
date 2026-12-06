@@ -4,12 +4,13 @@
 
 | プロジェクト | 所有するもの |
 | --- | --- |
-| OasisGo.Connectors.Cgos.Application | 接続先プロフィール、正規化、一覧操作、保存インターフェース、画面のフロー型 |
-| OasisGo.Connectors.Cgos.Gui | 接続先登録・接続の２画面、描画、ボタン配置、ICgosScreenState |
+| OasisGo.Connectors.Cgos.Application | 接続先プロフィール、通常・練習・管理の通信プロセス制御、観戦データの復元、SGF ファイル名 |
+| OasisGo.Connectors.Cgos.Gui | 接続先登録・接続・観戦・結果画面の描画とボタン配置、対局通知 |
 | OasisGo.Connectors.Cgos.Protocol | CSA と独立した CGOS 通信、通知、状態機械 |
 | OasisGo.Connectors.Cgos.Host | 外部プロセスとしての CGOS コネクター |
 
 CGOS の画面はホスト GUI を参照しません。ホストの GoAppSession が ICgosScreenState を実装し、エントリー編集・エンジン選択などの共通 UI は CgosSharedUi のコールバックで渡します。
+観戦画面も共通の盤・グラフ・SGF 自動保存の描画をコールバックで呼び出します。通信プロセス制御に必要なログの保存先や OS 操作はホストが渡します。現在のロビーはこれらの OasisGo アセンブリーを直接参照して組み立てます。
 接続先の既存保存先は、ホストの ApplicationSettingsCgosConnectionStore が保存インターフェースへ適合させます。登録 ID、保存キー、connector.json と公開済み実行ファイル・DLL 名は維持しています。
 共通アプリケーション層は CGOS モジュールを参照しません。囲碁の組み立てを担当するロビー・ホスト側が明示的に参照します。
 囲碁盤・ルール・対局進行の Reference.* プロジェクトは今回の CGOS 切り出しとは別に、既存配置で維持しています。

@@ -348,9 +348,16 @@ public partial class Game1 : Game
             ? null
             : new LocalMatchProcessLaunchCoordinator(playRoomProcessLauncher);
         _gameOasisCompositionTask = GameOasisGuiComposition.CreateAsync().AsTask();
-        _cgosBlackConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "BlackPlayer", GetRegisteredCgosExecutable);
-        _cgosWhiteConnectionProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "PracticePlayer", GetRegisteredCgosExecutable);
-        _cgosAdminProcess = new CgosConnectionProcess(_desktopInstaller, _platformExecutableService, "Admin", GetRegisteredCgosExecutable);
+        var cgosServices = new CgosConnectionServices(
+            () => ApplicationSettings.Current.LogRootDirectory,
+            _platformExecutableService.GetFileName,
+            _desktopInstaller.OpenDirectory,
+            _desktopInstaller.OpenTextFile,
+            (path, app) => _desktopInstaller.OpenFileWithPreferredApplication(path, app) == DesktopOpenResult.PreferredApplication,
+            _desktopInstaller.TailTextFile);
+        _cgosBlackConnectionProcess = new CgosConnectionProcess(cgosServices, "BlackPlayer", GetRegisteredCgosExecutable);
+        _cgosWhiteConnectionProcess = new CgosConnectionProcess(cgosServices, "PracticePlayer", GetRegisteredCgosExecutable);
+        _cgosAdminProcess = new CgosConnectionProcess(cgosServices, "Admin", GetRegisteredCgosExecutable);
         InitializeRemoteConnections();
         _lobbyGuiController = LobbyGuiComposition.CreateDefault();
         RefreshConnectorRegistration();

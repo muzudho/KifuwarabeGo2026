@@ -122,7 +122,7 @@ public static class SgfGameRecordConverter
             string? legacyAnalysisJson = null;
             if (move.AnalysisJson is { } json)
             {
-                analysis = CgosMoveAnalysisParser.Parse(json, playedVertex);
+                analysis = GoMoveAnalysisTextParser.Parse(json, playedVertex);
                 if (move.AnalysisPropertyIdentifier == "CC") commonAnalysisJson = json;
                 else if (analysis is null) legacyAnalysisJson = json;
             }

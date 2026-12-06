@@ -52,8 +52,6 @@ internal static class GoPresentationFactory
             graphicsDevice, canvas.SpriteBatch, textRasterizer, stationery);
         var moveTrendChartRenderer = new MoveTrendChartRenderer(moveCommentPanelRenderer);
         var popupTrendChartRenderer = new PopupTrendChartRenderer(moveTrendChartRenderer);
-        var cgosWatchingRenderer = new CgosWatchingRenderer(boardRenderer, moveTrendChartRenderer,
-            popupTrendChartRenderer, boardRenderer.DrawBoardRenAnalysis);
         var gtpEngineRenderer = new GtpEngineRenderer(graphicsDevice, canvas.SpriteBatch, canvas.Font, textRasterizer);
         var cgosLoginRenderer = new CgosLoginRenderer(new CgosSharedUi(
             (draw, state, mouse) => KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.SelectEntry.SelectEntryPresenter.Default.Draw(draw, (GoAppSession)state, mouse),
@@ -68,7 +66,7 @@ internal static class GoPresentationFactory
 
         var titleScreenRenderer = new TitleScreenRenderer(canvas.DrawEllipseWire, canvas.DrawCircumscribedCircleArc);
         var presentation = new GoPresentationRenderer(stationery, boardRenderer,
-            moveTrendChartRenderer, popupTrendChartRenderer, cgosWatchingRenderer,
+            moveTrendChartRenderer, popupTrendChartRenderer,
             gtpEngineRenderer, cgosLoginRenderer, titleScreenRenderer);
         return new GoPresentationServices(canvas, stationery, presentation);
     }

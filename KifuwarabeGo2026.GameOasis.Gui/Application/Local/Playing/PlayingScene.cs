@@ -1181,8 +1181,8 @@ public sealed class PlayingScene : IDisposable
         }
 
         var json = lines.FirstOrDefault(line => line.StartsWith('{'));
-        var analysis = CgosMoveAnalysisParser.Parse(json, vertex);
-        var comment = CgosMoveAnalysisParser.ParseComment(json);
+        var analysis = GoMoveAnalysisTextParser.Parse(json, vertex);
+        var comment = GoMoveAnalysisTextParser.ParseComment(json);
         return EngineCommandResult.EngineMove(vertex, playedBy, analysis, comment, json);
     }
 

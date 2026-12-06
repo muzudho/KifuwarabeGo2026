@@ -1,6 +1,6 @@
 namespace KifuwarabeGo2026.GameOasis.Gui.Infrastructure.FileSystem;
 
-using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.ConnectionTarget;
+using OasisGo.Connectors.Cgos.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Watching;
 using System;
 using System.IO;
