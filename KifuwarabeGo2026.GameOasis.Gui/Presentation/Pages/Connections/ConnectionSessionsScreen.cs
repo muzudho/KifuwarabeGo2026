@@ -18,7 +18,7 @@ public static class ConnectionSessionsScreen
     public static Button Cancel { get; } = new(new(1450, 872, 230, 60), "CANCEL", .35f);
     public static Rectangle Row(int slot) => new(180, 290 + slot * 100, 1500, 88);
     public static string Phase(RemoteConnectionPhase phase) => phase switch
-    { RemoteConnectionPhase.Playing => "対局中", RemoteConnectionPhase.Waiting => "接続中／対局待ち", RemoteConnectionPhase.Stopping => "切断中", RemoteConnectionPhase.Finished => "対局終了", RemoteConnectionPhase.Disconnected => "切断済み", RemoteConnectionPhase.Error => "エラー", _ => "準備中" };
+    { RemoteConnectionPhase.Playing => "対局中", RemoteConnectionPhase.Waiting => "接続中／対局待ち", RemoteConnectionPhase.Stopping => "切断中", RemoteConnectionPhase.Finished => "対局終了", RemoteConnectionPhase.Disconnected => "切断済み", RemoteConnectionPhase.Error => "エラー", RemoteConnectionPhase.Reconnecting => "再接続待ち", _ => "準備中" };
     public static void Draw(KfwStationeryDrawingTools draw, Point mousePosition, IReadOnlyList<RemoteConnectionSnapshot> rows, string selectedId, bool confirming, string message, string instance)
     {
         var mouse = draw.ToVirtualPoint(mousePosition); draw.Begin(); draw.DrawBackground();

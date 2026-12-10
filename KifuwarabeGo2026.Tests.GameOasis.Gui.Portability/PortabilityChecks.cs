@@ -3067,6 +3067,19 @@ internal static class PortabilityChecks
             "The replaying CGOS observation must project its displayed position without a live ko marker.");
         observation.ReturnToLive();
 
+        observation.ProcessLogLine(CgosNotificationJsonLines.Format(
+            new CgosRuntimeNotification("black", CgosRuntimeState.Reconnecting)));
+        Require(observation.IsInterrupted && !observation.IsFinished &&
+                observation.MoveCount == 2 && observation.CreateGameRecord().Moves.Count == 2 &&
+                !observation.CanPlayLiveMove(2, 0, GoStone.Black),
+            "A temporary disconnect must preserve the board and record without accepting moves or inventing a result.");
+        Require(!observation.ProcessLogLine(play), "An interrupted game must wait for a fresh setup.");
+        observation.ProcessLogLine(setup);
+        Require(!observation.IsInterrupted && observation.GameId == 81 && observation.MoveCount == 1,
+            "CGOS must rebuild even the same game ID from the server's fresh setup after reconnect.");
+        Require(observation.ProcessLogLine(play) && observation.MoveCount == 2,
+            "The rebuilt game must accept new moves.");
+
         observation.ProcessLogLine(CgosNotificationJsonLines.Format(new CgosGameOverNotification("black", "W+R")));
         Require(observation.IsFinished && observation.Result == "W+R",
             "CGOS structured gameover must finish the GUI observation.");

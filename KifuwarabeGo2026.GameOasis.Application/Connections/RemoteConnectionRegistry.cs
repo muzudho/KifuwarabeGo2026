@@ -1,6 +1,6 @@
 namespace KifuwarabeGo2026.GameOasis.Application.Connections;
 
-public enum RemoteConnectionPhase { Ready, Waiting, Playing, Stopping, Finished, Disconnected, Error }
+public enum RemoteConnectionPhase { Ready, Waiting, Playing, Stopping, Finished, Disconnected, Error, Reconnecting }
 public sealed record RemoteConnectionInfo(string Connector, string Game, string Destination, string Entry);
 public sealed record RemoteConnectionActivity(bool IsRunning, RemoteConnectionPhase Phase, string Status, int MoveNumber = 0, bool CanWatch = false);
 public sealed record RemoteConnectionSnapshot(string Id, string RunId, RemoteConnectionInfo Info, RemoteConnectionActivity Activity, DateTimeOffset StartedAt);

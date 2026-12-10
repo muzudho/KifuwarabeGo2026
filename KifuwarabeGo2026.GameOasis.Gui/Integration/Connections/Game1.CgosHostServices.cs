@@ -1,10 +1,12 @@
 namespace KifuwarabeGo2026.GameOasis.Gui;
 
 using System;
+using System.IO;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Connect;
 using KifuwarabeGo2026.GameOasis.Gui.Application.GoApps.Formal.OnlineMatch.Cgos.Watching;
 using KifuwarabeGo2026.GameOasis.Gui.Domain;
+using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.FileSystem;
 using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
 using OasisGo.Connectors.Cgos.Gui;
@@ -82,6 +84,15 @@ public partial class Game1
                 break;
             case CgosGameEvent.PracticeFinished:
                 TryAutoSaveCgosPracticeUnexpectedGame();
+                break;
+            case CgosGameEvent.Interrupted:
+            case CgosGameEvent.PracticeInterrupted:
+                if (_session.IsSgfAutoSaveEnabled)
+                {
+                    var game = gameEvent == CgosGameEvent.Interrupted ? _cgosGameObservation : _cgosPracticeUnexpectedGame;
+                    var name = CgosSgfFileNameBuilder.Create(_session.SelectedCgosConnectionProfile, game);
+                    AutoSaveSgf(game.CreateGameRecord(), Path.GetFileNameWithoutExtension(name) + "-interrupted.sgf");
+                }
                 break;
         }
     }

@@ -31,6 +31,20 @@ host did; OS process inspection may expose them. Do not reuse valuable passwords
 stdin accepts exit/shutdown control and the existing resign/move commands.
 stdout includes versioned @kifuwarabe-cgos-v1 JSON Lines records: setup, play,
 gameover, runtime. Diagnostic text remains compatible with the legacy host.
+
+For CGOS player connections the host retries temporary TCP failures and EOF after
+login. The reconnect schedule is provided by
+[`GameOasis.Shared.Connections.FibonacciReconnect`](../../GameOasis.Shared/Connections/FibonacciReconnect.cs),
+also used by the CSA connector. Waits are 1, 1, 2, 3, 5, 8, … minutes with 0–10%
+jitter. The first retry after 30 days is the last. A successful login clears the
+sequence. Authentication rejection, invalid input and engine errors end the CGOS
+connection. A disconnect or parent shutdown cancels a pending retry.
+
+During the wait, a `runtime` notification with `state: "reconnecting"` carries
+the next attempt's UTC timestamp in `detail` (round-trip ISO 8601). The GUI
+shows the remaining time. If a game was in progress, play is suspended and
+SGF autosave, when enabled, preserves an `-interrupted.sgf` snapshot. A new
+server `setup` supplies the authoritative position and moves after reconnect.
 The canonical serialization lives in FormalAdapter.Cgos/Observability/
 CgosNotificationJsonLines.cs. The parent process is watched to avoid orphaned
 connections. --connector-info returns connector.json as one JSON line without
