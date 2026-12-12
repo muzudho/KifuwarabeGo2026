@@ -2,6 +2,7 @@ namespace KifuwarabeGo2026.GameOasis.Gui;
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
@@ -94,6 +95,10 @@ public partial class Game1
             return;
         }
 
+        if (TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.CommonFolderBounds,
+                ApplicationSettings.Current.SgfSaveDirectory))
+            return;
+
         var pageSize = PlayRoomRecordFoldersScreen.PageSize;
         if (_recordFoldersPage > 0 && _recordFoldersScreen.Previous.IsHit(point))
         {
@@ -107,14 +112,18 @@ public partial class Game1
             return;
         }
 
-        if (!_canEditRecordFolders)
-            return;
-
         var start = _recordFoldersPage * pageSize;
         for (var i = 0; i < pageSize && start + i < _recordFolderRows.Count; i++)
         {
             var row = _recordFolderRows[start + i];
             var current = _recordFolders.GetFolder(row.Id);
+            if (TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.ReportedFolderBounds(i), row.ReportedFolder) ||
+                TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.ConfiguredFolderBounds(i), current))
+                return;
+
+            if (!_canEditRecordFolders)
+                continue;
+
             if (_recordFoldersScreen.Browse[i].IsHit(point))
             {
                 var selected = SelectRecordFolder(current, row.Name + " の Game Oasis 保存候補を選択");
@@ -129,6 +138,32 @@ public partial class Game1
                 return;
             }
         }
+    }
+
+    private bool TryOpenRecordFolder(Point point, Rectangle bounds, string? folder)
+    {
+        if (!bounds.Contains(point) || string.IsNullOrWhiteSpace(folder))
+            return false;
+
+        try
+        {
+            if (Directory.Exists(folder))
+            {
+                _desktopInstaller.OpenDirectory(folder);
+                _applicationSettingsMessage = "";
+            }
+            else
+            {
+                _applicationSettingsMessage = "フォルダーを確認できません。 " + folder;
+            }
+        }
+        catch (Exception error) when (IsRecordFolderSettingsError(error) || error is Win32Exception or InvalidOperationException)
+        {
+            _applicationSettingsMessage = "フォルダーを開けませんでした。 " + error.Message;
+            ApplicationErrorLog.Write("RECORD FOLDERS", "Could not open the record folder.", error);
+        }
+
+        return true;
     }
 
     private void ChangeCommonSgfFolder()

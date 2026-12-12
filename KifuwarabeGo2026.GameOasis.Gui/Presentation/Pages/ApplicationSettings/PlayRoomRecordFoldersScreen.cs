@@ -31,6 +31,10 @@ internal sealed class PlayRoomRecordFoldersScreen
 
     private static int RowTop(int index) => 342 + index * 162;
 
+    internal static Rectangle CommonFolderBounds => new(440, 252, 802, 28);
+    internal static Rectangle ReportedFolderBounds(int index) => new(635, RowTop(index) + 47, 854, 26);
+    internal static Rectangle ConfiguredFolderBounds(int index) => new(635, RowTop(index) + 85, 530, 26);
+
     internal void Draw(KfwStationeryDrawingTools drawing, Point mousePosition,
         IReadOnlyList<PlayRoomRecordFolderRow> rows, int page, string commonSgfFolder,
         Func<string, string?> getFolder, bool canEdit, string message)
@@ -48,9 +52,9 @@ internal sealed class PlayRoomRecordFoldersScreen
         drawing.DrawText("棋譜保存場所一覧", new Vector2(440, 142), ink, 0.58f);
         Back.Draw(mouse, drawing);
         drawing.DrawText("共通 SGF フォルダー", new Vector2(440, 214), accent, 0.31f);
-        drawing.DrawDynamicText(DisplayPath(commonSgfFolder), new Rectangle(440, 252, 802, 28), ink, 0.32f);
+        DrawFolderLink(drawing, mouse, commonSgfFolder, CommonFolderBounds, 0.32f);
         CommonSgf.Draw(mouse, drawing);
-        drawing.DrawFittedText("プレイルーム欄は現在の保存場所です。Game Oasis 欄には部屋ごとの保存候補を登録できます。",
+        drawing.DrawFittedText("パスをクリックするとフォルダーを開きます。Game Oasis 欄には部屋ごとの保存候補を登録できます。",
             new Rectangle(440, 300, 1070, 26), subdued, 0.29f);
 
         for (var i = 0; i < PageSize && page * PageSize + i < rows.Count; i++)
@@ -61,9 +65,9 @@ internal sealed class PlayRoomRecordFoldersScreen
             drawing.FillRectangle(new Rectangle(440, y, 1070, 145), new Color(30, 40, 48));
             drawing.DrawDynamicText(row.Name, new Rectangle(456, y + 10, 1038, 30), ink, 0.36f);
             drawing.DrawFittedText("プレイルーム", new Rectangle(456, y + 47, 170, 26), accent, 0.29f);
-            drawing.DrawDynamicText(DisplayPath(row.ReportedFolder), new Rectangle(635, y + 47, 854, 26), ink, 0.30f);
+            DrawFolderLink(drawing, mouse, row.ReportedFolder, ReportedFolderBounds(i), 0.30f);
             drawing.DrawFittedText("Game Oasis", new Rectangle(456, y + 85, 170, 26), subdued, 0.29f);
-            drawing.DrawDynamicText(DisplayPath(configuredFolder), new Rectangle(635, y + 85, 530, 26), ink, 0.30f);
+            DrawFolderLink(drawing, mouse, configuredFolder, ConfiguredFolderBounds(i), 0.30f);
             if (canEdit)
             {
                 Browse[i].Draw(mouse, drawing);
@@ -81,5 +85,19 @@ internal sealed class PlayRoomRecordFoldersScreen
         drawing.End();
     }
 
-    private static string DisplayPath(string? path) => string.IsNullOrWhiteSpace(path) ? "未設定" : path;
+    private static void DrawFolderLink(KfwStationeryDrawingTools drawing, Point mouse,
+        string? path, Rectangle bounds, float scale)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            drawing.DrawDynamicText("未設定", bounds, new Color(175, 193, 196), scale);
+            return;
+        }
+
+        var hovered = bounds.Contains(mouse);
+        if (hovered)
+            drawing.FillRectangle(bounds, new Color(42, 58, 67));
+        drawing.DrawDynamicText(path, bounds,
+            hovered ? new Color(233, 250, 255) : new Color(151, 215, 233), scale);
+    }
 }
