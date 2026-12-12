@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
@@ -19,7 +20,7 @@ public partial class Game1
 {
     private readonly PlayRoomRecordFoldersScreen _recordFoldersScreen = new();
     private readonly PlayRoomRecordFolders _recordFolders =
-        new(Path.Combine(LobbyDataDirectory.Root, "play-room-record-folders.local.json"));
+        new(Path.Combine(LobbyDataDirectory.Root, GameRecordStorage.SettingsFileName));
     private IReadOnlyList<PlayRoomRecordFolderRow> _recordFolderRows = [];
     private int _recordFoldersPage;
     private bool _canEditRecordFolders;
@@ -48,9 +49,9 @@ public partial class Game1
         var commonSgf = ApplicationSettings.Current.SgfSaveDirectory;
         var rows = new List<PlayRoomRecordFolderRow>
         {
-            new("builtin.oasis-go.local-match", "Oasis Go ／ ローカル対局（SGF 保存対応版）", commonSgf),
-            new("builtin.oasis-go.cgos", "Oasis Go ／ CGOS", commonSgf),
-            new("builtin.oasis-go.review", "Oasis Go ／ 棋譜レビュー（新規保存時）", commonSgf),
+            new("builtin.oasis-go.local-match", "Oasis Go ／ ローカル対局（SGF 保存対応版）", commonSgf, "Go"),
+            new("builtin.oasis-go.cgos", "Oasis Go ／ CGOS", commonSgf, "Go"),
+            new("builtin.oasis-go.review", "Oasis Go ／ 棋譜レビュー（新規保存時）", commonSgf, "Go"),
         };
 
         try
@@ -65,17 +66,20 @@ public partial class Game1
 
                     if (manifest.GameRecordFolders is { } source)
                     {
-                        AddReportedFolders(rows, "local-app", app.Id, app.Title, source, app.ManifestPath);
+                        AddReportedFolders(rows, "local-app", app.Id, app.Title, source, app.ManifestPath, manifest.GameRecordFolderKey);
                         continue;
                     }
 
                     if (manifest.GameRecordDirectory is not { } reported)
+                    {
+                        rows.Add(new("local-app:" + app.Id, app.Title, null, manifest.GameRecordFolderKey));
                         continue;
+                    }
 
                     var folder = string.IsNullOrWhiteSpace(reported)
                         ? ""
                         : Path.GetFullPath(reported, Path.GetDirectoryName(Path.GetFullPath(app.ManifestPath))!);
-                    rows.Add(new("local-app:" + app.Id, app.Title, folder));
+                    rows.Add(new("local-app:" + app.Id, app.Title, folder, manifest.GameRecordFolderKey));
                 }
                 catch (Exception error) when (IsRecordFolderSettingsError(error))
                 {
@@ -96,11 +100,12 @@ public partial class Game1
             try
             {
                 var manifest = ConnectorManifestFile.LoadForExecutable(connector.ExecutablePath);
-                if (manifest.Id == connector.Id && manifest.Protocol == connector.Protocol &&
-                    manifest.Transport == connector.Transport && manifest.GameRecordFolders is { } source)
-                {
-                    AddReportedFolders(rows, "connector", connector.Id, manifest.DisplayName, source, manifest.ManifestPath);
-                }
+                if (manifest.Id != connector.Id || manifest.Protocol != connector.Protocol || manifest.Transport != connector.Transport)
+                    continue;
+                if (manifest.GameRecordFolders is { } source)
+                    AddReportedFolders(rows, "connector", connector.Id, manifest.DisplayName, source, manifest.ManifestPath, manifest.GameRecordFolderKey);
+                else
+                    rows.Add(new("connector-record-folder:" + connector.Id + ":default", manifest.DisplayName, null, manifest.GameRecordFolderKey));
             }
             catch (Exception error) when (IsRecordFolderSettingsError(error))
             {
@@ -108,26 +113,50 @@ public partial class Game1
             }
         }
 
-        return rows;
+        return rows.SelectMany(row =>
+        {
+            if (row.GameFolder is null || GameRecordStorage.LastUsedDirectory(row.Id) is not { } actual)
+                return new[] { row };
+            var used = row with { LastUsedFolder = actual };
+            return string.IsNullOrWhiteSpace(row.ReportedFolder) || string.Equals(row.ReportedFolder, actual, StringComparison.OrdinalIgnoreCase)
+                ? new[] { used }
+                : new[] { used, new PlayRoomRecordFolderRow(row.Id + ":own", row.Name + " ／ プレイルーム設定", row.ReportedFolder) { LinkOnly = true } };
+        }).ToArray();
     }
 
     private static void AddReportedFolders(List<PlayRoomRecordFolderRow> rows,
-        string kind, string registrationId, string name, GameRecordFolderSource source, string manifestPath)
+        string kind, string registrationId, string name, GameRecordFolderSource source, string manifestPath, string? gameFolder)
     {
-        foreach (var folder in source.Read(manifestPath, LobbyDataDirectory.Root))
+        var roomId = kind == "local-app" ? "local-app:" + registrationId :
+            $"connector-record-folder:{Uri.EscapeDataString(registrationId)}:default";
+        IReadOnlyList<GameRecordFolder> folders;
+        try { folders = source.Read(manifestPath, LobbyDataDirectory.Root); }
+        catch (Exception error) when (IsRecordFolderSettingsError(error))
         {
-            var id = kind == "local-app" && folder.Id == "default"
-                ? "local-app:" + registrationId // Keep any existing lobby preference for this app's main folder.
+            GuiOperationLog.App("Could not read reported record folders", registrationId);
+            folders = [];
+        }
+        if (folders.Count == 0)
+            rows.Add(new(roomId, name, null, gameFolder));
+        for (var index = 0; index < folders.Count; index++)
+        {
+            var folder = folders[index];
+            var id = index == 0 ? roomId
                 : $"{kind}-record-folder:{Uri.EscapeDataString(registrationId)}:{folder.Id}";
-            rows.Add(new(id, $"{name} ／ {folder.Label}", folder.Directory));
+            rows.Add(new PlayRoomRecordFolderRow(id, $"{name} ／ {folder.Label}", folder.Directory, index == 0 ? gameFolder : null)
+                { LinkOnly = index != 0 });
         }
     }
+
+    private GameRecordStorage? ResolveRecordFolder(PlayRoomRecordFolderRow row) =>
+        row.GameFolder is { } key && key.Length > 0 && key.All(char.IsAsciiLetterOrDigit)
+            ? _recordFolders.Resolve(row.Id, key) : null;
 
     private void HandleRecordFoldersClick(Point point)
     {
         if (_recordFoldersScreen.Back.IsHit(point))
         {
-            _applicationSettingsPage = ApplicationSettingsPage.OtherFolders;
+            _applicationSettingsPage = ApplicationSettingsPage.Services;
             _applicationSettingsMessage = "";
             return;
         }
@@ -139,7 +168,7 @@ public partial class Game1
         }
 
         if (TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.CommonFolderBounds,
-                ApplicationSettings.Current.SgfSaveDirectory))
+                _recordFolders.PrimaryRoot))
             return;
 
         var pageSize = PlayRoomRecordFoldersScreen.PageSize;
@@ -159,25 +188,46 @@ public partial class Game1
         for (var i = 0; i < pageSize && start + i < _recordFolderRows.Count; i++)
         {
             var row = _recordFolderRows[start + i];
-            var current = _recordFolders.GetFolder(row.Id);
-            if (TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.ReportedFolderBounds(i), row.ReportedFolder) ||
-                TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.ConfiguredFolderBounds(i), current))
+            var storage = ResolveRecordFolder(row);
+            if (TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.ReportedFolderBounds(i), row.LastUsedFolder ?? row.ReportedFolder) ||
+                TryOpenRecordFolder(point, PlayRoomRecordFoldersScreen.ConfiguredFolderBounds(i), storage?.PrimaryDirectory))
                 return;
 
-            if (!_canEditRecordFolders)
+            if (!_canEditRecordFolders || storage is null)
                 continue;
 
             if (_recordFoldersScreen.Browse[i].IsHit(point))
             {
-                var selected = SelectRecordFolder(current, row.Name + " の Game Oasis 保存候補を選択");
+                var selected = SelectRecordFolder(storage.PrimaryDirectory, row.Name + " の Game Oasis 保存場所を選択");
                 if (selected is not null)
                     SavePlayRoomRecordFolder(row.Id, selected);
                 return;
             }
 
-            if (current is not null && _recordFoldersScreen.Clear[i].IsHit(point))
+            if (_recordFolders.GetFolder(row.Id) is not null && _recordFoldersScreen.Clear[i].IsHit(point))
             {
                 SavePlayRoomRecordFolder(row.Id, null);
+                return;
+            }
+
+            if (_recordFoldersScreen.Mode[i].IsHit(point))
+            {
+                try
+                {
+                    var next = storage.Mode switch
+                    {
+                        GameRecordStorageMode.PlayRoom when storage.PrimaryDirectory is not null => GameRecordStorageMode.GameOasis,
+                        GameRecordStorageMode.GameOasis => GameRecordStorageMode.GameOasisWithFallback,
+                        _ => GameRecordStorageMode.PlayRoom,
+                    };
+                    _recordFolders.SaveMode(row.Id, next);
+                    RefreshSgfAutoSaveState();
+                    _applicationSettingsMessage = storage.PrimaryDirectory is null ? "先にフォルダーを設定してください。" : "保存方法を変更しました。";
+                }
+                catch (Exception error) when (IsRecordFolderSettingsError(error))
+                {
+                    _applicationSettingsMessage = "保存できませんでした。 " + error.Message;
+                }
                 return;
             }
         }
@@ -211,16 +261,17 @@ public partial class Game1
 
     private void ChangeCommonSgfFolder()
     {
-        var selected = SelectRecordFolder(ApplicationSettings.Current.SgfSaveDirectory, "共通 SGF フォルダーを選択");
+        if (!_canEditRecordFolders) return;
+        var selected = SelectRecordFolder(_recordFolders.PrimaryRoot, "ゲームオアシスの棋譜フォルダーを選択");
         if (selected is null)
             return;
 
         try
         {
-            ApplicationSettings.SaveSgfDirectory(selected);
+            _recordFolders.SavePrimaryRoot(selected);
             RefreshSgfAutoSaveState();
             _recordFolderRows = LoadRecordFolderRows();
-            _applicationSettingsMessage = "共通 SGF フォルダーを変更しました。";
+            _applicationSettingsMessage = "ゲームオアシスの棋譜フォルダーを変更しました。";
         }
         catch (Exception error) when (IsRecordFolderSettingsError(error))
         {
@@ -243,6 +294,7 @@ public partial class Game1
         try
         {
             _recordFolders.SaveFolder(id, selected);
+            RefreshSgfAutoSaveState();
             _applicationSettingsMessage = selected is null ? "保存候補を解除しました。" : "保存候補を登録しました。";
         }
         catch (Exception error) when (IsRecordFolderSettingsError(error))

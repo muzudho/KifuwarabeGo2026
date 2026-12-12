@@ -19,9 +19,9 @@ JSON は LocalApplications/Sessions/<ロビーID>/<要求ID>.local.json に置�
 同じロビーから同じアプリの重複起動を抑止する。起動したアプリは独立したウィンドウで動き、ロビーを閉じても継続する。
 リモート接続の開始・停止や接続状態には影響しない。登録一覧のスナップショットを起動時に渡すため、登録を変えた場合はアプリを開き直す。
 
-## 棋譜保存場所一覧
+## 棋譜保存サービス
 
-外部プレイルームは、`local-app.json` または `connector.json` に任意の `gameRecordFolders` を追加すると、［設定］の［棋譜保存場所一覧］に保存場所を表示できる。
+外部プレイルームは、`local-app.json` または `connector.json` に任意の `gameRecordFolders` を追加すると、［設定］→［SERVICES］→［棋譜保存サービス］に保存場所を表示できる。
 
 ```json
 {
@@ -48,13 +48,17 @@ JSON は LocalApplications/Sessions/<ロビーID>/<要求ID>.local.json に置�
 
 `local-app.json` の従来項目 `gameRecordDirectory` も単一の固定パスとして使える。両方が指定されている場合、公開用 JSON を優先する。同じアプリが従来の保存場所を `default` として公開すると、ロビー側の登録済み保存候補を引き継ぐ。
 
-公開用 JSON のバージョンは起動要求と独立している。読み手は未知の項目を読み飛ばし、未対応の `schemaVersion` の公開ファイルは一覧から外す。保存先の指定を将来追加する場合は、対応を表明したプレイルームへの起動要求と、実際に使う保存先の応答を別途定義する。
+公開用 JSON のバージョンは起動要求と独立している。読み手は未知の項目を読み飛ばし、未対応の `schemaVersion` の公開ファイルは一覧から外す。
 
-ロビー側の保存候補は `LobbyDataDirectory.Root/play-room-record-folders.local.json` にプレイルーム ID ごとに保存する。保存経路への適用は今後の対応とする。既存の共通 SGF フォルダーは一覧上部から変更できる。
+保存先の指定に対応するアプリやコネクターは、マニフェストの `gameRecordFolderKey` に `Go`、`Shogi`、`Renju` または `Chess` を指定する。独自のゲームを登録する場合も英数字のフォルダー名を使える。対応側は保存時または対局開始時に共有の `GameRecordStorage` から保存方針を読み取る。保存場所を報告するだけのアプリでは、従来のリンクを表示する。
+
+設定ファイルはロビーデータ直下の `record-storage.local.json`。スキーマ 2 の `primaryRoot` の直下にゲーム別フォルダーを使い、`folders` で部屋別に上書きできる。`modes` ではプレイルームに任せる（0）、Game Oasis の保存先だけを使う（1）、Game Oasis の保存先を優先して失敗時はプレイルームに任せる（2）のいずれかを設定する。主保存先が設定されている場合は 2 が既定。旧設定ファイルの部屋別パスは、新設定がなければ設定画面で引き継げる。最後に使用した場所は、対応側が `reports/record-storage` に公開する。
+
+連続対局の保存先はコネクターを開始するときに選び、セッション中は同じ場所を使う。囲碁の自動保存と CSA は棋譜を書き出すたびに保存先を選ぶ。
 
 | 配布物 | 公開レポートのフォルダー（`reports/` 配下） | 更新のタイミング |
 | --- | --- | --- |
-| Game Oasis の囲碁 | `oasisgo` | ロビー起動時と共通 SGF 設定の変更時 |
+| Game Oasis の囲碁 | `oasisgo` | ロビー起動時と囲碁側の SGF 設定の変更時 |
 | OasisShogi ローカル対局 | `oasisshogi-local` | ローカル対局画面または対局の起動時 |
 | CSA コネクター | `oasisshogi-csa` | 対局セッションの開始時 |
 | OasisRenju ローカル対局 | `oasisrenju-local` | ローカル対局画面の起動時 |

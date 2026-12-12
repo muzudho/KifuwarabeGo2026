@@ -31,6 +31,25 @@ internal static class ConnectorUpdateChecks
             Require(File.ReadAllText(oldExe) == "old-package", "preserve original package");
             Require(await updater.FindLatestAsync(installed) is null, "already latest does not downgrade");
             Require(!ConnectorPackageUpdater.Supports(new ConnectorRegistration("third.party", "Other", "Other")), "unknown publisher has no automatic update");
+            foreach (var (id, protocol, repository, prefix, package) in new[]
+            {
+                ("io.github.muzudho.oasisrenju.connectors.local", "RENJU", "muzudho/OasisRenju", "renju-local-connector-v", "Renju-Local-Connector"),
+                ("io.github.muzudho.oasischess.connectors.local", "CHESS", "muzudho/OasisChess", "local-connector-v", "OasisChess-Local-Connector")
+            })
+            {
+                var entry = new ConnectorRegistration(id, protocol, protocol)
+                {
+                    Version = "0.1.0",
+                    Transport = $"game-oasis.{protocol.ToLowerInvariant()}-stdio.v1"
+                };
+                using var publisher = new Fixture(id, protocol, repository, prefix, package);
+                using var publisherClient = new HttpClient(publisher);
+                var publishedUpdater = new ConnectorPackageUpdater(publisherClient);
+                Require(ConnectorPackageUpdater.Supports(entry), $"existing {protocol} registration supports updates");
+                var publishedRelease = await publishedUpdater.FindLatestAsync(entry) ?? throw new Exception($"Expected {protocol} update");
+                var publishedInstall = await publishedUpdater.InstallAsync(entry, publishedRelease, Path.Combine(root, protocol));
+                Require(publishedInstall.Version == "1.1.0", $"{protocol} downloads and validates its own stable release");
+            }
             var optedIn = Path.Combine(root, "opted-in");
             Directory.CreateDirectory(optedIn);
             var thirdPartyExe = Path.Combine(optedIn, "connector.exe");

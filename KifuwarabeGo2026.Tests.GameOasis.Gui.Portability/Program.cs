@@ -9,6 +9,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--local-applications"]) { LocalApplicationChecks.Run(); return 0; }
+        if (args is ["--record-storage"]) { RecordStorageChecks.Run(); return 0; }
         if (args is ["--connector-registration"]) { ConnectorRegistrationChecks.Run(); return 0; }
         if (args is ["--game-oasis-launch", var localAppRequestPath]) return LocalApplicationChecks.Fixture(localAppRequestPath);
         if (args is ["--switch-engine-fixture", var slot]) return EngineSwitchingChecks.Fixture(slot);

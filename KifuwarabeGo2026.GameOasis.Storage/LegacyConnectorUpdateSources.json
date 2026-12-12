@@ -8,5 +8,15 @@
     "repository": "muzudho/OasisShogi",
     "tagPrefix": "csa-connector-v",
     "packageName": "CSA-Connector"
+  },
+  "io.github.muzudho.oasisrenju.connectors.local": {
+    "repository": "muzudho/OasisRenju",
+    "tagPrefix": "renju-local-connector-v",
+    "packageName": "Renju-Local-Connector"
+  },
+  "io.github.muzudho.oasischess.connectors.local": {
+    "repository": "muzudho/OasisChess",
+    "tagPrefix": "local-connector-v",
+    "packageName": "OasisChess-Local-Connector"
   }
 }

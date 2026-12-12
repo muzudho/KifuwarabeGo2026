@@ -2,11 +2,16 @@ namespace KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.ApplicationSettings;
 
 using System;
 using System.Collections.Generic;
+using global::GameOasis.Shared.GameRecords;
 using Microsoft.Xna.Framework;
 using StationeryUI.MonoGame;
 using StationeryUI.MonoGame.Controls.Button;
 
-internal sealed record PlayRoomRecordFolderRow(string Id, string Name, string? ReportedFolder);
+internal sealed record PlayRoomRecordFolderRow(string Id, string Name, string? ReportedFolder, string? GameFolder = null)
+{
+    public string? LastUsedFolder { get; init; }
+    public bool LinkOnly { get; init; }
+}
 
 internal sealed class PlayRoomRecordFoldersScreen
 {
@@ -18,14 +23,16 @@ internal sealed class PlayRoomRecordFoldersScreen
     internal readonly Button Next = new(new Rectangle(1310, 850, 200, 44), "次へ", 0.30f);
     internal readonly Button[] Browse = new Button[PageSize];
     internal readonly Button[] Clear = new Button[PageSize];
+    internal readonly Button[] Mode = new Button[PageSize];
 
     internal PlayRoomRecordFoldersScreen()
     {
         for (var i = 0; i < PageSize; i++)
         {
-            var y = RowTop(i) + 77;
-            Browse[i] = new Button(new Rectangle(1188, y, 178, 42), "フォルダーを設定", 0.27f);
-            Clear[i] = new Button(new Rectangle(1376, y, 134, 42), "解除", 0.28f);
+            var y = RowTop(i) + 75;
+            Browse[i] = new Button(new Rectangle(1100, y, 188, 34), "フォルダーを設定", 0.26f);
+            Clear[i] = new Button(new Rectangle(1296, y, 84, 34), "解除", 0.25f);
+            Mode[i] = new Button(new Rectangle(1388, y, 122, 34), "保存方法", 0.26f);
         }
     }
 
@@ -33,11 +40,12 @@ internal sealed class PlayRoomRecordFoldersScreen
 
     internal static Rectangle CommonFolderBounds => new(440, 252, 802, 28);
     internal static Rectangle ReportedFolderBounds(int index) => new(635, RowTop(index) + 47, 854, 26);
-    internal static Rectangle ConfiguredFolderBounds(int index) => new(635, RowTop(index) + 85, 530, 26);
+    internal static Rectangle ConfiguredFolderBounds(int index) => new(635, RowTop(index) + 79, 454, 26);
 
     internal void Draw(KfwStationeryDrawingTools drawing, Point mousePosition,
         IReadOnlyList<PlayRoomRecordFolderRow> rows, int page, string commonSgfFolder,
-        Func<string, string?> getFolder, bool canEdit, string message)
+        Func<PlayRoomRecordFolderRow, GameRecordStorage?> resolve,
+        Func<string, string?> getOverride, bool canEdit, string message)
     {
         var mouse = drawing.ToVirtualPoint(mousePosition);
         var ink = new Color(244, 238, 218);
@@ -49,31 +57,43 @@ internal sealed class PlayRoomRecordFoldersScreen
         drawing.FillRectangle(new Rectangle(408, 120, 1180, 860), new Color(0, 0, 0, 130));
         drawing.FillRectangle(panel, new Color(21, 25, 32, 246));
         drawing.DrawRectangle(panel, 2, new Color(82, 111, 114));
-        drawing.DrawText("棋譜保存場所一覧", new Vector2(440, 142), ink, 0.58f);
+        drawing.DrawText("棋譜保存サービス", new Vector2(440, 142), ink, 0.58f);
         Back.Draw(mouse, drawing);
-        drawing.DrawText("共通 SGF フォルダー", new Vector2(440, 214), accent, 0.31f);
+        drawing.DrawText("ゲームオアシスのデフォルトの棋譜フォルダー", new Vector2(440, 214), accent, 0.31f);
         DrawFolderLink(drawing, mouse, commonSgfFolder, CommonFolderBounds, 0.32f);
         CommonSgf.Draw(mouse, drawing);
-        drawing.DrawFittedText("パスをクリックするとフォルダーを開きます。Game Oasis 欄には部屋ごとの保存候補を登録できます。",
+        drawing.DrawFittedText("パスをクリックするとフォルダーを開きます。保存方法の変更は次回の保存または起動時に反映します。",
             new Rectangle(440, 300, 1070, 26), subdued, 0.29f);
 
         for (var i = 0; i < PageSize && page * PageSize + i < rows.Count; i++)
         {
             var row = rows[page * PageSize + i];
             var y = RowTop(i);
-            var configuredFolder = getFolder(row.Id);
+            var storage = resolve(row);
             drawing.FillRectangle(new Rectangle(440, y, 1070, 145), new Color(30, 40, 48));
             drawing.DrawDynamicText(row.Name, new Rectangle(456, y + 10, 1038, 30), ink, 0.36f);
-            drawing.DrawFittedText("プレイルーム", new Rectangle(456, y + 47, 170, 26), accent, 0.29f);
-            DrawFolderLink(drawing, mouse, row.ReportedFolder, ReportedFolderBounds(i), 0.30f);
-            drawing.DrawFittedText("Game Oasis", new Rectangle(456, y + 85, 170, 26), subdued, 0.29f);
-            DrawFolderLink(drawing, mouse, configuredFolder, ConfiguredFolderBounds(i), 0.30f);
-            if (canEdit)
+            drawing.DrawFittedText(row.LastUsedFolder is null ? "プレイルーム" : "使用実績", new Rectangle(456, y + 47, 170, 26), accent, 0.29f);
+            DrawFolderLink(drawing, mouse, row.LastUsedFolder ?? row.ReportedFolder, ReportedFolderBounds(i), 0.30f);
+            if (storage is null)
             {
-                Browse[i].Draw(mouse, drawing);
-                if (configuredFolder is not null)
-                    Clear[i].Draw(mouse, drawing);
+                if (!row.LinkOnly)
+                    drawing.DrawFittedText("コントロールできません。プレイルームを確認してください。",
+                        new Rectangle(456, y + 106, 1054, 24), subdued, 0.28f);
+                continue;
             }
+            drawing.DrawFittedText("Game Oasis", new Rectangle(456, y + 79, 170, 26), subdued, 0.29f);
+            DrawFolderLink(drawing, mouse, storage.PrimaryDirectory, ConfiguredFolderBounds(i), 0.30f);
+            drawing.DrawFittedText(storage.Mode switch
+            {
+                GameRecordStorageMode.GameOasis => "ゲームオアシスの設定だけを使う。",
+                GameRecordStorageMode.GameOasisWithFallback => "ゲームオアシスの設定を使う。それができないとき、プレイルームにお任せする。",
+                _ => "プレイルームにお任せする。",
+            }, new Rectangle(456, y + 113, 1054, 24), accent, 0.28f);
+            if (!canEdit) continue;
+            Browse[i].Draw(mouse, drawing);
+            if (getOverride(row.Id) is not null)
+                Clear[i].Draw(mouse, drawing);
+            Mode[i].Draw(mouse, drawing);
         }
 
         var pageCount = Math.Max(1, (rows.Count + PageSize - 1) / PageSize);

@@ -25,6 +25,7 @@ public sealed record LocalApplicationManifest(int SchemaVersion,string Id,string
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public GameRecordFolderSource? GameRecordFolders { get; init; }
+    public string? GameRecordFolderKey { get; init; }
 
     public static LocalApplicationManifest Read(string path)
     {

@@ -229,6 +229,7 @@ Assert-FileExists -LiteralPath @(
     "$launcherPublish\KifuwarabeGo2026.Installer.deps.json",
     "$launcherPublish\KifuwarabeGo2026.Installer.runtimeconfig.json",
     "$launcherPublish\Content\Brand\GameOasisLogo.xnb",
+    "$launcherPublish\Game-Oasis.ico",
     "$launcherPublish\KifuwarabeGo2026.Launcher.exe",
     "$launcherPublish\KifuwarabeGo2026.Launcher.dll",
     "$launcherPublish\KifuwarabeGo2026.Launcher.deps.json",

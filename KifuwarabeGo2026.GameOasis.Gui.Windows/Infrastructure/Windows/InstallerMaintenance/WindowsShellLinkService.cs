@@ -80,7 +80,7 @@ internal sealed class WindowsShellLinkService
                     ? Path.GetDirectoryName(newTarget)!
                     : workingDirectory;
                 replacement.IconLocation = ShouldFollowInstallerIcon(iconLocation, currentTarget)
-                    ? newTarget + ",0"
+                    ? WindowsLobbyShortcut.GetIconLocation(newTarget)
                     : iconLocation;
                 replacement.Save();
             }
@@ -142,9 +142,13 @@ internal sealed class WindowsShellLinkService
     private static bool ShouldFollowInstallerIcon(string value, string oldTarget)
     {
         if (string.IsNullOrWhiteSpace(value)) return true;
-        var path = value.Split(',')[0].Trim().Trim('"');
+        var separator = value.LastIndexOf(',');
+        var path = (separator < 0 ? value : value[..separator]).Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(path)) return true;
-        return string.Equals(Path.GetFullPath(path), oldTarget, StringComparison.OrdinalIgnoreCase);
+        var fullPath = Path.GetFullPath(path);
+        return string.Equals(fullPath, oldTarget, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fullPath, Path.Combine(Path.GetDirectoryName(oldTarget)!, WindowsLobbyShortcut.IconFileName),
+                StringComparison.OrdinalIgnoreCase);
     }
 
     private static void Release(dynamic? instance)

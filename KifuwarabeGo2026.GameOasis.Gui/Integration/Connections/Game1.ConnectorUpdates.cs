@@ -33,7 +33,7 @@ public partial class Game1
         try
         {
             var installed = task.GetAwaiter().GetResult();
-            if (installed is null) _connectorRegistrationMessage = "最新バージョンです。";
+            if (installed is null) _connectorRegistrationMessage = "更新できる安定版はありません。";
             else if (IsConnectorBusy(installed.Id) || !_lobbyGuiController.Connectors!.Registrations.Contains(_connectorUpdateSource!))
                 _connectorRegistrationMessage = "接続状態・登録が変更されたため切替を中止しました。接続を終了して再試行してください。";
             else

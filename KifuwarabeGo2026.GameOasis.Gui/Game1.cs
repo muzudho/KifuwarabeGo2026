@@ -989,8 +989,8 @@ public partial class Game1 : Game
                 {
                     if (_applicationSettingsPage == ApplicationSettingsPage.RecordFolders)
                         _recordFoldersScreen.Draw(_presentationServices.Stationery, backgroundMousePosition,
-                            _recordFolderRows, _recordFoldersPage, ApplicationSettings.Current.SgfSaveDirectory,
-                            _recordFolders.GetFolder, _canEditRecordFolders, _applicationSettingsMessage);
+                            _recordFolderRows, _recordFoldersPage, _recordFolders.PrimaryRoot ?? "",
+                            ResolveRecordFolder, _recordFolders.GetFolder, _canEditRecordFolders, _applicationSettingsMessage);
                     else
                         ApplicationSettingsScreen.Default.Draw(_presentationServices.Stationery, backgroundMousePosition,
                             _applicationSettingsPage, ApplicationSettings.Current.LogRootDirectory,
@@ -5257,7 +5257,9 @@ public partial class Game1 : Game
                 new FileDialogFilter("SGF files", ["*.sgf"]),
                 new FileDialogFilter("All files", ["*.*"]),
             ],
-            InitialDirectory = GetInitialSgfDirectory(),
+            InitialDirectory = GoRecordFolders(_session.UseKind == GoAppUseKind.CgosClient ? "cgos" :
+                _session.CurrentMode.Kind == GoAppModeKind.Reviewing ? "review" : "local-match")
+                .FirstOrDefault(Directory.Exists) ?? AppContext.BaseDirectory,
             InitialFileName = fileName,
             OverwritePrompt = true,
             Title = "Save SGF game record",
@@ -5303,7 +5305,7 @@ public partial class Game1 : Game
 
     private void RefreshSgfAutoSaveState()
     {
-        var available = Directory.Exists(ApplicationSettings.Current.SgfSaveDirectory);
+        var available = GoRecordFolders("local-match").Concat(GoRecordFolders("cgos")).Any(Directory.Exists);
         _session.SetSgfAutoSaveAvailability(available);
         _session.SetSgfAutoSaveEnabled(available && ApplicationSettings.Current.IsSgfAutoSaveEnabled);
     }
@@ -5338,35 +5340,52 @@ public partial class Game1 : Game
         _lastAutoSavedCgosGameId = _cgosGameObservation.GameId;
         if (AutoSaveSgf(
             _cgosGameObservation.CreateGameRecord(),
-            CgosSgfFileNameBuilder.Create(_session.SelectedCgosConnectionProfile, _cgosGameObservation)))
+            CgosSgfFileNameBuilder.Create(_session.SelectedCgosConnectionProfile, _cgosGameObservation), "cgos"))
         {
             _session.SetCgosResultSgfSaved(true);
         }
     }
 
-    private bool AutoSaveSgf(GoGameRecord record, string fileName)
-    {
-        var directory = ApplicationSettings.Current.SgfSaveDirectory;
-        if (!Directory.Exists(directory))
-        {
-            RefreshSgfAutoSaveState();
-            return false;
-        }
+    private static IEnumerable<string> GoRecordFolders(string use) =>
+        global::GameOasis.Shared.GameRecords.GameRecordStorage.Read("builtin.oasis-go." + use, "Go")
+            .Candidates(ApplicationSettings.Current.SgfSaveDirectory);
 
+    private bool AutoSaveSgf(GoGameRecord record, string fileName, string use = "local-match")
+    {
+        var sgf = SgfGameRecordConverter.ToSgf(record);
+        foreach (var directory in GoRecordFolders(use))
+        {
+            try
+            {
+                Directory.CreateDirectory(directory);
+                var path = Path.Combine(directory, Path.GetFileName(fileName));
+                WriteAutoSavedSgf(path, sgf);
+                global::GameOasis.Shared.GameRecords.GameRecordStorage.ReportUsedDirectory("builtin.oasis-go." + use, directory);
+                _session.SetSgfAutoSaveStatus("AUTO SAVED");
+                GuiOperationLog.User("Automatically saved SGF", path);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                ApplicationErrorLog.Write("SGF AUTO SAVE", "Could not save the SGF game record at " + directory, ex);
+            }
+        }
+        _session.SetSgfAutoSaveStatus("SAVE FAILED");
+        return false;
+    }
+
+    private static void WriteAutoSavedSgf(string path, string sgf)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            var sgf = SgfGameRecordConverter.ToSgf(record);
-            var path = Path.Combine(directory, Path.GetFileName(fileName));
-            File.WriteAllText(path, sgf, Encoding.UTF8);
-            _session.SetSgfAutoSaveStatus("AUTO SAVED");
-            GuiOperationLog.User("Automatically saved SGF", path);
-            return true;
+            File.WriteAllText(temporary, sgf, Encoding.UTF8);
+            File.Move(temporary, path, overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        finally
         {
-            _session.SetSgfAutoSaveStatus("SAVE FAILED");
-            ApplicationErrorLog.Write("SGF AUTO SAVE", "Could not automatically save the SGF game record.", ex);
-            return false;
+            try { File.Delete(temporary); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
 
@@ -5590,25 +5609,26 @@ public partial class Game1 : Game
         _lastAutoSavedCgosPracticeGameId = _cgosPracticeUnexpectedGame.GameId;
         AutoSaveSgf(
             _cgosPracticeUnexpectedGame.CreateGameRecord(),
-            "unexpected-practice-" + CgosSgfFileNameBuilder.Create(_session.SelectedCgosConnectionProfile, _cgosPracticeUnexpectedGame));
+            "unexpected-practice-" + CgosSgfFileNameBuilder.Create(_session.SelectedCgosConnectionProfile, _cgosPracticeUnexpectedGame), "cgos");
     }
 
     private bool CanEditCompletedLocalGameComment() =>
         _session.CurrentMode.Kind == GoAppModeKind.GameOver &&
         _session.UseKind is GoAppUseKind.LocalPlay or GoAppUseKind.LocalApps &&
-        Directory.Exists(ApplicationSettings.Current.SgfSaveDirectory) &&
+        GoRecordFolders("local-match").Any(Directory.Exists) &&
         !string.IsNullOrWhiteSpace(_session.LocalMatchSgfFileName);
 
     private bool SaveCompletedLocalGameCommentSgf()
     {
         if (!CanEditCompletedLocalGameComment()) return false;
 
-        var path = Path.Combine(
-            ApplicationSettings.Current.SgfSaveDirectory,
-            Path.GetFileName(_session.LocalMatchSgfFileName));
+        var name = Path.GetFileName(_session.LocalMatchSgfFileName);
+        var paths = GoRecordFolders("local-match").Where(Directory.Exists).Select(directory => Path.Combine(directory, name)).ToArray();
+        var path = paths.FirstOrDefault(File.Exists) ?? paths.FirstOrDefault();
+        if (path is null) return false;
         try
         {
-            File.WriteAllText(path, SgfGameRecordConverter.ToSgf(_session.CurrentGameRecord), Encoding.UTF8);
+            WriteAutoSavedSgf(path, SgfGameRecordConverter.ToSgf(_session.CurrentGameRecord));
             _session.SetLocalResultSgfSaved(true);
             _session.SetSgfAutoSaveStatus("SAVED");
             GuiOperationLog.User("Saved edited local SGF comment", path);
@@ -6731,7 +6751,7 @@ public partial class Game1 : Game
             return;
         }
 
-        if (_applicationSettingsPage == ApplicationSettingsPage.OtherFolders && settingsScreen.RecordFoldersButton.IsHit(point))
+        if (_applicationSettingsPage == ApplicationSettingsPage.Services && settingsScreen.RecordFoldersButton.IsHit(point))
         {
             OpenRecordFolders();
             return;

@@ -18,6 +18,7 @@ public enum ApplicationSettingsPage
     Other,
     Sound,
     RecordFolders,
+    Services,
 }
 
 /// <summary>アプリ設定画面と、タイトル右下の設定操作 UI を所有します。</summary>
@@ -31,17 +32,18 @@ public sealed class ApplicationSettingsScreen
         UpdateButton = new Button(new Rectangle(1316, 972, 220, 62), "インストーラーを更新", 0.22f);
         OpenInstallerButton = new Button(new Rectangle(1548, 972, 220, 62), "インストーラーを起動", 0.22f);
         BackButton = new Button(new Rectangle(1390, 138, 140, 52), "BACK", 0.32f);
-        LogTabButton = new Button(new Rectangle(440, 242, 250, 52), "LOG", 0.34f);
-        OtherFoldersTabButton = new Button(new Rectangle(702, 242, 360, 52), "OTHER FOLDERS", 0.34f);
-        OtherTabButton = new Button(new Rectangle(1074, 242, 250, 52), "OTHER", 0.34f);
-        SoundTabButton = new Button(new Rectangle(1336, 242, 174, 52), "SOUND", 0.34f);
+        LogTabButton = new Button(new Rectangle(440, 242, 166, 52), "LOG", 0.34f);
+        OtherFoldersTabButton = new Button(new Rectangle(618, 242, 246, 52), "OTHER FOLDERS", 0.34f);
+        OtherTabButton = new Button(new Rectangle(876, 242, 196, 52), "OTHER", 0.34f);
+        SoundTabButton = new Button(new Rectangle(1084, 242, 196, 52), "SOUND", 0.34f);
+        ServicesTabButton = new Button(new Rectangle(1292, 242, 218, 52), "SERVICES", 0.34f);
         StoneSoundTestButton = new Button(new Rectangle(1240, 374, 220, 54), "TEST", 0.34f);
         DiscardSoundTestButton = new Button(new Rectangle(1240, 494, 220, 54), "TEST", 0.34f);
         ShutterSoundTestButton = new Button(new Rectangle(1240, 614, 220, 54), "TEST", 0.34f);
         MatchAlarmSoundTestButton = new Button(new Rectangle(1240, 734, 220, 54), "TEST", 0.34f);
         LogRootLink = CreateLink(new Rectangle(440, 374, 1070, 58), "BROWSE");
-        RecordFoldersButton = new Button(new Rectangle(458, 376, 540, 60), "棋譜保存場所一覧", 0.37f);
-        ScreenshotFolderLink = CreateLink(new Rectangle(440, 564, 1070, 70), "BROWSE");
+        RecordFoldersButton = new Button(new Rectangle(458, 376, 540, 60), "棋譜保存サービス", 0.37f);
+        ScreenshotFolderLink = CreateLink(new Rectangle(440, 370, 1070, 70), "BROWSE");
         ApplicationSettingsFileLink = CreateLink(new Rectangle(440, 374, 1070, 70), "OPEN");
         EngineSettingsFileLink = CreateLink(new Rectangle(440, 564, 1070, 70), "OPEN");
         LogItemLinks = new LinkUnderline[5];
@@ -57,6 +59,7 @@ public sealed class ApplicationSettingsScreen
     public Button OtherFoldersTabButton { get; }
     public Button OtherTabButton { get; }
     public Button SoundTabButton { get; }
+    public Button ServicesTabButton { get; }
     public Button StoneSoundTestButton { get; }
     public Button DiscardSoundTestButton { get; }
     public Button ShutterSoundTestButton { get; }
@@ -73,6 +76,7 @@ public sealed class ApplicationSettingsScreen
         ApplicationSettingsPage.Log => LogTabButton,
         ApplicationSettingsPage.OtherFolders => OtherFoldersTabButton,
         ApplicationSettingsPage.Other => OtherTabButton,
+        ApplicationSettingsPage.Services => ServicesTabButton,
         _ => SoundTabButton,
     };
 
@@ -135,13 +139,16 @@ public sealed class ApplicationSettingsScreen
                 }
             }
         }
-        else if (page == ApplicationSettingsPage.OtherFolders)
+        else if (page == ApplicationSettingsPage.Services)
         {
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 354, 1070, 152), "GAME RECORDS", new Color(67, 112, 118));
             RecordFoldersButton.Draw(mousePoint, drawingContext);
-            drawingContext.DrawVerticalResultSection(new Rectangle(440, 548, 1070, 174), "SCREENSHOT", new Color(76, 91, 126));
+        }
+        else if (page == ApplicationSettingsPage.OtherFolders)
+        {
+            drawingContext.DrawVerticalResultSection(new Rectangle(440, 354, 1070, 174), "SCREENSHOT", new Color(76, 91, 126));
             DrawValueField(drawingContext, "ScreenshotFolder", screenshotSaveDirectory, ScreenshotFolderLink, mousePoint);
-            drawingContext.DrawFittedText("Ctrl + P captures the whole game window, including its frame.", new Rectangle(440, 656, 1020, 28), new Color(180, 195, 195), 0.30f);
+            drawingContext.DrawFittedText("Ctrl + P captures the whole game window, including its frame.", new Rectangle(440, 462, 1020, 28), new Color(180, 195, 195), 0.30f);
         }
         else if (page == ApplicationSettingsPage.Other)
         {
@@ -177,7 +184,14 @@ public sealed class ApplicationSettingsScreen
             if (page == ApplicationSettingsPage.RecordFolders) continue;
             var bounds = GetTabButton(page).Bounds;
             drawingContext.FillRectangle(bounds, page == selectedPage ? new Color(31, 49, 49) : bounds.Contains(mousePoint) ? new Color(29, 39, 46) : new Color(21, 28, 34));
-            var label = page switch { ApplicationSettingsPage.Log => "LOG", ApplicationSettingsPage.OtherFolders => "OTHER FOLDERS", ApplicationSettingsPage.Other => "OTHER", _ => "SOUND" };
+            var label = page switch
+            {
+                ApplicationSettingsPage.Log => "LOG",
+                ApplicationSettingsPage.OtherFolders => "OTHER FOLDERS",
+                ApplicationSettingsPage.Other => "OTHER",
+                ApplicationSettingsPage.Services => "SERVICES",
+                _ => "SOUND",
+            };
             drawingContext.DrawFittedText(label, new Rectangle(bounds.X + 18, bounds.Y + 9, bounds.Width - 36, 30), Color.White, 0.34f);
             drawingContext.FillRoundedRectangle(new Rectangle(bounds.X + 10, bounds.Bottom - 7, bounds.Width - 20, 5), 2,
                 page == selectedPage ? new Color(99, 223, 185) : bounds.Contains(mousePoint) ? new Color(185, 196, 255) : new Color(58, 78, 86));

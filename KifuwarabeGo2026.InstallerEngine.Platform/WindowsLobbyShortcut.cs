@@ -9,11 +9,19 @@ public static class WindowsLobbyShortcut
     public const string Arguments = "--launch-lobby";
     public const string FileName = "Game Oasis.lnk";
     public const string Description = "Game Oasis - Open Lobby";
+    public const string IconFileName = "Game-Oasis.ico";
     private const string LegacyFileName = "きふわらべの碁２０２６.lnk";
 
     public static bool IsInstaller(string target) =>
         string.Equals(Path.GetFileName(target), "KifuwarabeGo2026.Installer.exe", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(Path.GetFileName(target), "KifuwarabeGo2026.Launcher.exe", StringComparison.OrdinalIgnoreCase);
+
+    public static string GetIconLocation(string executable)
+    {
+        var icon = Path.Combine(Path.GetDirectoryName(executable)!, IconFileName);
+        // Explorer may still cache the icon for an older EXE installed at the same path.
+        return (File.Exists(icon) ? icon : executable) + ",0";
+    }
 
     public static string CreateDesktopShortcut(string desktopDirectory, string executable)
     {
@@ -80,7 +88,7 @@ public static class WindowsLobbyShortcut
                 link.Arguments = Arguments;
                 link.WorkingDirectory = Path.GetDirectoryName(executable)!;
                 link.Description = Description;
-                link.IconLocation = executable + ",0";
+                link.IconLocation = GetIconLocation(executable);
                 link.Save();
             }
             finally { Marshal.FinalReleaseComObject(link); }

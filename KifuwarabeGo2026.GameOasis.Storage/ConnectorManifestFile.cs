@@ -36,9 +36,10 @@ public static class ConnectorManifestFile
         {
             Version = data.Version, Transport = data.Transport!, ExecutablePath = executable,
             ManifestPath = manifest, UpdateSource = data.UpdateSource, GameRecordFolders = data.GameRecordFolders,
+            GameRecordFolderKey = data.GameRecordFolderKey,
         };
     }
     private sealed record Manifest(int SchemaVersion, string Id, string DisplayName, string Version,
         string Executable, string Protocol, string Transport, ConnectorUpdateSource? UpdateSource,
-        GameRecordFolderSource? GameRecordFolders);
+        GameRecordFolderSource? GameRecordFolders, string? GameRecordFolderKey);
 }

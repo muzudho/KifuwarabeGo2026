@@ -13,6 +13,7 @@ public sealed record ConnectorRegistration(string Id, string DisplayName, string
     public ConnectorUpdateSource? UpdateSource { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public GameRecordFolderSource? GameRecordFolders { get; init; }
+    public string? GameRecordFolderKey { get; init; }
 }
 
 public interface IConnectorRegistrationStore

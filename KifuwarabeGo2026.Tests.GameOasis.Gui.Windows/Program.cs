@@ -263,13 +263,16 @@ internal static class Program
             var service = new WindowsShellLinkService();
             Require(string.Equals(service.ReadTarget(shortcutPath), oldTarget, StringComparison.OrdinalIgnoreCase),
                 "The registered launcher shortcut target could not be read.");
+            var brandedIcon = Path.Combine(Path.GetDirectoryName(newTarget)!, "Game-Oasis.ico");
+            File.WriteAllBytes(brandedIcon, [0]);
             service.RewriteInstallerTarget(shortcutPath, oldTarget, newTarget);
             Require(string.Equals(service.ReadTarget(shortcutPath), newTarget, StringComparison.OrdinalIgnoreCase),
                 "The launcher shortcut was not redirected to the managed launcher.");
 
             shortcut = shell.CreateShortcut(shortcutPath);
             Require((string)shortcut.Arguments == "--smoke" &&
-                    string.Equals((string)shortcut.WorkingDirectory, Path.GetDirectoryName(newTarget), StringComparison.OrdinalIgnoreCase),
+                    string.Equals((string)shortcut.WorkingDirectory, Path.GetDirectoryName(newTarget), StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals((string)shortcut.IconLocation, brandedIcon + ",0", StringComparison.OrdinalIgnoreCase),
                 "The shortcut rewrite did not preserve arguments or follow the launcher working directory.");
             ReleaseCom(shortcut);
             shortcut = null;
@@ -304,8 +307,8 @@ internal static class Program
                 "Creating the Game Oasis shortcut replaces the matching Japanese legacy shortcut.");
             shortcut = shell.CreateShortcut(brandedShortcut);
             Require((string)shortcut.Description == KifuwarabeGo2026.InstallerEngine.Platform.WindowsLobbyShortcut.Description &&
-                string.Equals((string)shortcut.IconLocation, newTarget + ",0", StringComparison.OrdinalIgnoreCase),
-                "The branded shortcut uses the new description and the installer EXE icon.");
+                string.Equals((string)shortcut.IconLocation, brandedIcon + ",0", StringComparison.OrdinalIgnoreCase),
+                "The branded shortcut uses the new description and a separate icon file.");
             ReleaseCom(shortcut);
             shortcut = null;
 
