@@ -61,7 +61,19 @@ public partial class Game1
             var manifest=registration is null?null:LocalApplicationManifest.Read(registration.ManifestPath);
             if(manifest is not null && manifest.Id!=registration!.Id)throw new InvalidDataException("アプリ定義の ID が変わっています。再登録してください。");
             var requestId=Guid.NewGuid().ToString("N");
-            var engines=_session.GtpEngineProfiles.Select(e=>new LocalApplicationEngine(e.Id,e.DisplayName,Path.GetFullPath(e.ExecutablePath,AppContext.BaseDirectory),e.Arguments,string.IsNullOrWhiteSpace(e.WorkingDirectoryStr)?Path.GetDirectoryName(Path.GetFullPath(e.ExecutablePath,AppContext.BaseDirectory)):Path.GetFullPath(e.WorkingDirectoryStr,AppContext.BaseDirectory),e.ToRegistration().GetConfirmedProtocols())).ToArray();
+            var engines = _session.GtpEngineProfiles.Select(engine =>
+            {
+                var launch = engine.GetLaunchConfiguration();
+                var fingerprint = launch.GetFingerprint();
+                var protocols = EngineProtocolConfirmations.GetVerifiedProtocols(engine, fingerprint)?
+                    .Where(pair => pair.Value == fingerprint).Select(pair => pair.Key).ToArray() ?? [];
+                var executable = launch.ResolveExecutable() ?? (launch.Executable is "" or "random"
+                    ? launch.Executable : Path.GetFullPath(launch.Executable, AppContext.BaseDirectory));
+                var directory = string.IsNullOrWhiteSpace(launch.Directory)
+                    ? Path.GetDirectoryName(executable) : Path.GetFullPath(launch.Directory, AppContext.BaseDirectory);
+                return new LocalApplicationEngine(engine.Id, engine.DisplayName, executable, engine.Arguments, directory, protocols)
+                { LaunchFingerprint = fingerprint };
+            }).ToArray();
             var entries=_session.EntryProfiles.Where(e=>e.Kind==EntryProfileKind.Computer).Select(e=>new LocalApplicationEntry(e.Id,e.DisplayName,e.EngineProfileId,new Dictionary<string,string>(e.EngineOptionOverrides))).ToArray();
             var request=new LocalApplicationRequest(1,requestId,engines,entries);
             var directory=Path.Combine(LobbyDataDirectory.Root,"LocalApplications","Sessions",LobbyDataDirectory.InstanceId);Directory.CreateDirectory(directory);

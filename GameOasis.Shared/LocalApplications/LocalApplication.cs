@@ -3,7 +3,10 @@ using System.Diagnostics;
 using System.Text.Json;
 using GameOasis.Shared.GameRecords;
 
-public sealed record LocalApplicationEngine(string Id,string Name,string Executable,string Arguments,string? WorkingDirectory,IReadOnlyList<string> ConfirmedProtocols);
+public sealed record LocalApplicationEngine(string Id,string Name,string Executable,string Arguments,string? WorkingDirectory,IReadOnlyList<string> ConfirmedProtocols)
+{
+    public string? LaunchFingerprint { get; init; }
+}
 public sealed record LocalApplicationEntry(string Id,string Name,string EngineId,IReadOnlyDictionary<string,string> Options);
 /// <summary>Launch-only projection. No remote identities or credentials are part of this contract.</summary>
 public sealed record LocalApplicationRequest(int SchemaVersion,string RequestId,IReadOnlyList<LocalApplicationEngine> Engines,IReadOnlyList<LocalApplicationEntry> Entries)

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using global::GameOasis.Shared.EngineSelector;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
+using KifuwarabeGo2026.GameOasis.Application.Profiles;
 using OasisGo.Connectors.Cgos.Application;
 
 public sealed partial class GoAppSession
@@ -36,7 +37,8 @@ public sealed partial class GoAppSession
         foreach (var engine in _gtpEngineProfiles)
         {
             var fingerprint = engine.GetLaunchConfiguration().GetFingerprint();
-            var confirmed = engine.VerifiedEngineProtocols?.GetValueOrDefault(CgosEngineProtocol.Id) == fingerprint;
+            var confirmed = engine.VerifiedEngineProtocols?.GetValueOrDefault(CgosEngineProtocol.Id) == fingerprint ||
+                EngineProtocolConfirmations.Contains(CgosEngineProtocol.Id, fingerprint);
             _cgosEngineChoices[engine.Id] = (_cgosEngineProtocols.Priority(fingerprint, confirmed),
                 _cgosEngineProtocols.Describe(fingerprint, confirmed));
         }

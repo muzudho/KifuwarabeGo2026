@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using global::GameOasis.Shared.EngineSelector;
 using global::GameOasis.Shared.Gui.Connectors;
 using KifuwarabeGo2026.GameOasis.Application.Connections;
 using KifuwarabeGo2026.GameOasis.Application.Catalogs;
@@ -168,7 +169,7 @@ public partial class Game1
             Drawing=()=>_presentationServices!.Stationery, DrawBackground=()=>_presentationServices!.Stationery.DrawBackground(), Clipboard=_clipboardService,
             OpenFile=(title,patterns)=>_fileDialogService.OpenFile(new OpenFileDialogOptions {Title=title,Filters=[new FileDialogFilter("Configuration",patterns)],CheckFileExists=true}),
             Engines=()=>_session.GtpEngineProfiles.Select(e=>new ConnectorEngine(e.Id,e.DisplayName,e.ExecutablePath,e.WorkingDirectoryStr,e.Arguments)
-                { VerifiedEngineProtocols = e.VerifiedEngineProtocols is { } protocols ? new Dictionary<string, string>(protocols) : null }).ToArray(),
+                { VerifiedEngineProtocols = EngineProtocolConfirmations.GetVerifiedProtocols(e) }).ToArray(),
             ConfirmEngineProtocol=RememberEngineProtocol,
             Entries=()=>_session.EntryProfiles.Select(e=>new ConnectorEntry(e.Id,e.DisplayName,e.Kind==EntryProfileKind.Computer,e.EngineProfileId,e.EngineOptionOverrides,e.ClientIdentityProfileIds.ToArray())).ToArray(),
             Identities=()=>_session.ClientIdentityProfiles.Select(e=>new ConnectorIdentity(e.Id,e.DisplayName,e.ConnectionProfileId,e.LoginName,e.LoginPass)).ToArray(),
@@ -212,6 +213,9 @@ public partial class Game1
         var profile = _session.GtpEngineProfiles.FirstOrDefault(item => item.Id == engineId);
         if (profile is null || profile.GetLaunchConfiguration().GetFingerprint() != fingerprint)
             return false;
+        if (EngineProtocolProbe.Protocols.Contains(protocol, StringComparer.OrdinalIgnoreCase) &&
+            !EngineProtocolConfirmations.Contains(protocol, fingerprint))
+            EngineProtocolConfirmations.Record(protocol, fingerprint);
         if (profile.VerifiedEngineProtocols?.GetValueOrDefault(protocol) == fingerprint)
             return true;
 

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using global::GameOasis.Shared.EngineSelector;
 using KifuwarabeGo2026.GameOasis.Application.Catalogs;
 using KifuwarabeGo2026.GameOasis.Application.Profiles;
+using KifuwarabeGo2026.GameOasis.Application.Runtime;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.Reference.PlayDomain.Go;
 using OasisGo.Connectors.Cgos.Application;
@@ -15,8 +16,10 @@ internal static class EngineProtocolChecks
 {
     public static async Task Run()
     {
-        var marker = Path.Combine(Path.GetTempPath(), "game-oasis-protocol-" + Guid.NewGuid().ToString("N"));
-        var directory = Path.GetDirectoryName(marker)!;
+        var directory = Directory.CreateTempSubdirectory("game-oasis-protocol-").FullName;
+        var marker = Path.Combine(directory, "launched.txt");
+        var dataDirectory = Environment.GetEnvironmentVariable(LobbyDataDirectory.EnvironmentVariable);
+        Environment.SetEnvironmentVariable(LobbyDataDirectory.EnvironmentVariable, directory);
         try
         {
             var confirmed = MakeProfile("confirmed", "gtp");
@@ -63,9 +66,32 @@ internal static class EngineProtocolChecks
             var changed = profiles[2].Clone();
             changed.Arguments += " --new";
             Check(changed.GetConfirmedProtocols().Count == 0, "Changing launch arguments expires the saved result");
-            Console.WriteLine("PASS: GTP protocol probe, catalog persistence, CGOS ordering in both selectors, and retry");
+            foreach (var protocol in new[] { EngineProtocolProbe.Usi, EngineProtocolProbe.Uci, EngineProtocolProbe.Renju })
+            {
+                var registration = MakeProfile(protocol, protocol);
+                var launch = registration.GetLaunchConfiguration();
+                var key = launch.GetFingerprint()!;
+                Check((await EngineProtocolProbe.CheckAsync(launch, protocol)).Confirmed, $"{protocol} uses its own handshake");
+                EngineProtocolConfirmations.Record(protocol, key);
+                Check(EngineProtocolConfirmations.GetVerifiedProtocols(registration)?[protocol] == key,
+                    $"{protocol} confirmation is readable without changing the engine registration");
+                Check(!EngineProtocolConfirmations.Contains(protocol, (launch with { Arguments = launch.Arguments + " --new" }).GetFingerprint()),
+                    $"{protocol} confirmation expires with the launch configuration");
+            }
+            Check(File.Exists(marker + ".renju-quit"), "Renju exits using its JSON quit command");
+            EngineProtocolConfirmations.Record(EngineProtocolProbe.Gtp, fingerprint);
+            var cached = confirmed.Clone();
+            cached.VerifiedEngineProtocols = null;
+            session.SetGtpEngineProfiles([unknown, cached]);
+            session.RefreshCgosEngineChoices();
+            Check(session.GetEngineSelector().Entries.First().Id == cached.Id, "CGOS uses GTP confirmation saved by another app");
+            Console.WriteLine("PASS: shared GTP, USI, UCI and Renju checks, persistence, CGOS ordering and retry.");
         }
-        finally { File.Delete(marker); }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LobbyDataDirectory.EnvironmentVariable, dataDirectory);
+            Directory.Delete(directory, recursive: true);
+        }
 
         GtpEngineProfile MakeProfile(string id, string reply) => new()
         {
@@ -77,11 +103,21 @@ internal static class EngineProtocolChecks
     public static int Fixture(string marker, string reply)
     {
         File.AppendAllLines(marker, [Environment.CurrentDirectory]);
-        if (Console.ReadLine() == "protocol_version")
+        var command = Console.ReadLine();
+        var response = (command, reply) switch
         {
-            Console.WriteLine(reply == "gtp" ? "= 2\n" : "usiok");
-            Console.Out.Flush();
-        }
+            ("protocol_version", "gtp") => "= 2",
+            ("protocol_version", "usi") => "usiok",
+            ("usi", "usi") => "usiok",
+            ("uci", "uci") => "uciok",
+            ("""{"type":"hello","protocol":"renju-json-v1"}""", "renju-json-v1") =>
+                """{"type":"ready","protocol":"renju-json-v1"}""",
+            _ => "",
+        };
+        Console.WriteLine(response);
+        Console.Out.Flush();
+        if (reply == "renju-json-v1" && Console.ReadLine() == """{"type":"quit"}""")
+            File.WriteAllText(marker + ".renju-quit", "");
         return 0;
     }
 

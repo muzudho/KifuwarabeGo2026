@@ -7,6 +7,11 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using global::GameOasis.Shared.EngineSelector;
+using KifuwarabeGo2026.GameOasis.Application.Profiles;
+using KifuwarabeGo2026.GameOasis.Gui.Application;
 using global::GameOasis.Shared.LocalApplications;
 using global::StationeryUI.MonoGame;
 using global::StationeryUI.MonoGame.Controls.Button;
@@ -24,15 +29,21 @@ internal sealed class LocalLeagueWindow : Game
 {
     private sealed record LeagueGame(string Key, string Name, string Protocol, string First, string Second);
     private sealed record Provider(LeagueGame Game, string Executable);
-    private sealed record Candidate(LeaguePlayer Player, string EngineName);
+    private sealed record Candidate(LeaguePlayer Player, LocalApplicationEngine Engine)
+    {
+        internal EngineLaunchConfiguration Launch => new(Engine.Executable, Engine.WorkingDirectory, Engine.Arguments);
+    }
+    private sealed record EntryChoice(Candidate Candidate, int Priority, string Status);
+    private sealed record ProtocolCheck(Candidate Candidate, string Fingerprint, CancellationTokenSource Cancellation,
+        Task<EngineProtocolCheckResult> Task);
     private enum Picker { None, Entry, Setup }
 
     private static readonly LeagueGame[] Games =
     [
-        new("Go", "囲碁", "GTP", "黒", "白"),
-        new("Shogi", "将棋", "USI", "先手", "後手"),
-        new("Renju", "連珠", "renju-json-v1", "黒", "白"),
-        new("Chess", "チェス", "UCI", "白", "黒"),
+        new("Go", "囲碁", EngineProtocolProbe.Gtp, "黒", "白"),
+        new("Shogi", "将棋", EngineProtocolProbe.Usi, "先手", "後手"),
+        new("Renju", "連珠", EngineProtocolProbe.Renju, "黒", "白"),
+        new("Chess", "チェス", EngineProtocolProbe.Uci, "白", "黒"),
     ];
     private const int DefaultInterval = 15;
     private static readonly int[] Intervals = [1, 5, 10, 15, 20, 30, 45, 60];
@@ -77,7 +88,10 @@ internal sealed class LocalLeagueWindow : Game
     private LeagueFixture[] schedule = [];
     private LocalLeagueSetup[] savedSetups = [];
     private Picker picker;
-    private Candidate[] selectionChoices = [];
+    private EntryChoice[] selectionChoices = [];
+    private EngineProtocolHistory protocolHistory = new("");
+    private ProtocolCheck? protocolCheck;
+    private string? protocolMessage;
     private int pickerPage;
     private int pickerSelection = -1;
     private int playerToReplace;
@@ -148,6 +162,7 @@ internal sealed class LocalLeagueWindow : Game
 
     protected override void UnloadContent()
     {
+        CancelEntryCheck();
         drawing?.Dispose();
         canvas?.Dispose();
         base.UnloadContent();
@@ -155,6 +170,7 @@ internal sealed class LocalLeagueWindow : Game
 
     protected override void Update(GameTime gameTime)
     {
+        CompleteEntryCheck();
         var now = DateTime.UtcNow;
         if (reservationId is { } id && now >= refreshAt)
         {
@@ -169,7 +185,7 @@ internal sealed class LocalLeagueWindow : Game
             RefreshButtons();
             if (keyboard.IsKeyDown(Keys.Escape) && previousKeyboard.IsKeyUp(Keys.Escape))
             {
-                if (picker != Picker.None) picker = Picker.None;
+                if (picker != Picker.None) ClosePicker();
                 else if (intervalOpen) intervalOpen = false;
                 else Exit();
             }
@@ -216,14 +232,14 @@ internal sealed class LocalLeagueWindow : Game
     private void SelectGame(Provider next)
     {
         provider = next;
+        protocolHistory = new(ProtocolLabel);
         players.Clear();
         playerPage = 0;
         setupPath = null;
         candidates = (from entry in request.Entries
                       join engine in request.Engines on entry.EngineId equals engine.Id
-                      where engine.ConfirmedProtocols.Contains(next.Game.Protocol, StringComparer.OrdinalIgnoreCase)
                       select new Candidate(new(entry.Id, entry.Name, engine.Executable, engine.Arguments,
-                          engine.WorkingDirectory, entry.Options), engine.Name)).ToArray();
+                          engine.WorkingDirectory, entry.Options), engine)).ToArray();
         Preview();
     }
 
@@ -320,14 +336,103 @@ internal sealed class LocalLeagueWindow : Game
 
     private static int NextChoice(int[] values, int selected) => values[(Array.IndexOf(values, selected) + 1) % values.Length];
 
+    private string ProtocolLabel => provider!.Game.Protocol == EngineProtocolProbe.Renju
+        ? EngineProtocolProbe.Renju : provider.Game.Protocol.ToUpperInvariant();
+
+    private EntryChoice GetChoice(Candidate candidate)
+    {
+        var protocol = provider!.Game.Protocol;
+        var fingerprint = candidate.Launch.GetFingerprint();
+        var confirmed = fingerprint is not null &&
+            ((candidate.Engine.LaunchFingerprint is null || candidate.Engine.LaunchFingerprint == fingerprint) &&
+                candidate.Engine.ConfirmedProtocols.Contains(protocol, StringComparer.OrdinalIgnoreCase) ||
+                EngineProtocolConfirmations.Contains(protocol, fingerprint));
+        return new(candidate, protocolHistory.Priority(fingerprint, confirmed), protocolHistory.Describe(fingerprint, confirmed));
+    }
+
     private void OpenEntries(int index)
     {
         playerToReplace = index;
-        selectionChoices = candidates.Where(candidate => !players.Contains(candidate) ||
-            index < players.Count && players[index] == candidate).ToArray();
-        pickerSelection = index < players.Count ? Array.IndexOf(selectionChoices, players[index]) : -1;
-        pickerPage = Math.Max(0, pickerSelection / PickerPageSize);
+        protocolMessage = null;
         picker = Picker.Entry;
+        RefreshEntryChoices(index < players.Count ? players[index] : null);
+    }
+
+    private void RefreshEntryChoices(Candidate? selected)
+    {
+        selectionChoices = candidates.Where(candidate => !players.Contains(candidate) || candidate == selected)
+            .Select(GetChoice).OrderBy(choice => choice.Priority).ToArray();
+        pickerSelection = selected is null ? -1 : Array.FindIndex(selectionChoices, choice => choice.Candidate == selected);
+        pickerPage = Math.Max(0, pickerSelection / PickerPageSize);
+    }
+
+    private void BeginEntryCheck()
+    {
+        if (pickerSelection < 0) return;
+        var candidate = selectionChoices[pickerSelection].Candidate;
+        var launch = candidate.Launch;
+        if (launch.GetFingerprint() is not { } fingerprint)
+        {
+            RefreshEntryChoices(candidate);
+            return;
+        }
+        if (GtpEngineExecutableGuard.IsGuiApplication(launch.Executable, launch.Arguments))
+        {
+            protocolMessage = GtpEngineExecutableGuard.GuiSelectedMessage;
+            return;
+        }
+        var protocol = provider!.Game.Protocol;
+        var cancellation = new CancellationTokenSource();
+        protocolMessage = "確認中…";
+        protocolCheck = new(candidate, fingerprint, cancellation,
+            Task.Run(() => EngineProtocolProbe.CheckAsync(launch, protocol, cancellation.Token)));
+    }
+
+    private void CompleteEntryCheck()
+    {
+        if (protocolCheck is not { Task.IsCompleted: true } check) return;
+        protocolCheck = null;
+        check.Cancellation.Dispose();
+        if (check.Task.IsCanceled || picker != Picker.Entry) return;
+
+        if (check.Candidate.Launch.GetFingerprint() != check.Fingerprint)
+        {
+            protocolMessage = "起動条件が変わりました。もう一度確認してください。";
+            RefreshEntryChoices(check.Candidate);
+            return;
+        }
+        var result = check.Task.IsCompletedSuccessfully ? check.Task.Result :
+            new EngineProtocolCheckResult(false, "エンジンの確認を完了できませんでした。");
+        if (check.Task.IsFaulted) _ = check.Task.Exception;
+        if (result.Confirmed)
+        {
+            try { EngineProtocolConfirmations.Record(provider!.Game.Protocol, check.Fingerprint); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                result = new(false, error.Message);
+            }
+        }
+        protocolHistory.Record(check.Fingerprint, result);
+        protocolMessage = result.Confirmed ? null : result.Message;
+        RefreshEntryChoices(check.Candidate);
+    }
+
+    private void CancelEntryCheck()
+    {
+        if (protocolCheck is not { } check) return;
+        protocolCheck = null;
+        check.Cancellation.Cancel();
+        _ = check.Task.ContinueWith(task =>
+        {
+            _ = task.Exception;
+            check.Cancellation.Dispose();
+        }, TaskScheduler.Default);
+    }
+
+    private void ClosePicker()
+    {
+        CancelEntryCheck();
+        picker = Picker.None;
     }
 
     private void OpenSetups()
@@ -346,18 +451,30 @@ internal sealed class LocalLeagueWindow : Game
 
     private void ClickPicker(Point point)
     {
-        if (entryScreen.CancelButton.IsHit(point)) { picker = Picker.None; return; }
+        if (entryScreen.CancelButton.IsHit(point)) { ClosePicker(); return; }
+        if (protocolCheck is not null) return;
+        if (picker == Picker.Entry && entryScreen.CheckProtocolButton.IsHit(point))
+        {
+            BeginEntryCheck();
+            return;
+        }
         if (entryScreen.PreviousButton.IsHit(point) && pickerPage > 0) { pickerPage--; return; }
         if (entryScreen.NextButton.IsHit(point) && (pickerPage + 1) * PickerPageSize < PickerCount) { pickerPage++; return; }
         if (entryScreen.GetEntryItemHit(point, pickerPage, PickerPageSize, PickerCount) is { } index)
         {
             pickerSelection = index;
+            protocolMessage = null;
             return;
         }
         if (!entryScreen.SelectButton.IsHit(point) || pickerSelection < 0) return;
         if (picker == Picker.Entry)
         {
-            var item = selectionChoices[pickerSelection];
+            var item = selectionChoices[pickerSelection].Candidate;
+            if (GetChoice(item).Priority != 0)
+            {
+                RefreshEntryChoices(item);
+                return;
+            }
             if (playerToReplace == players.Count) players.Add(item);
             else players[playerToReplace] = item;
             playerPage = playerToReplace / PlayerPageSize;
@@ -378,8 +495,10 @@ internal sealed class LocalLeagueWindow : Game
                     players.Add(player);
             Preview();
             var unavailable = saved.EntryIds.Length - players.Count;
-            status = unavailable == 0 ? $"設定を読み込みました · {players.Count} 人"
-                : $"設定を読み込みました · 現在使えないエントリー {unavailable} 件";
+            var unconfirmed = players.Count(player => GetChoice(player).Priority != 0);
+            status = unavailable > 0 ? $"設定を読み込みました · 現在使えないエントリー {unavailable} 件"
+                : unconfirmed > 0 ? $"設定を読み込みました · 要確認 {unconfirmed} 件"
+                : $"設定を読み込みました · {players.Count} 人";
         }
         picker = Picker.None;
     }
@@ -402,6 +521,12 @@ internal sealed class LocalLeagueWindow : Game
 
     private void StartLeague()
     {
+        if (players.FirstOrDefault(player => GetChoice(player).Priority != 0) is { } unconfirmed)
+        {
+            status = $"{unconfirmed.Player.Name} の {ProtocolLabel} を確認してください。";
+            OpenEntries(players.IndexOf(unconfirmed));
+            return;
+        }
         if (!SaveSetup(announce: false)) return;
         var game = provider!;
         var reservation = new LeagueReservation(LeagueReservation.Version, Guid.NewGuid(), game.Executable,
@@ -604,9 +729,9 @@ internal sealed class LocalLeagueWindow : Game
             var row = entryScreen.GetEntryItemBounds(slot);
             if (picker == Picker.Entry)
             {
-                var candidate = selectionChoices[index];
-                SelectEntryPresenter.DrawEntryCard(draw, row, mouse, candidate.Player.Name,
-                    $"ENGINE: {candidate.EngineName}", true, index == pickerSelection);
+                var choice = selectionChoices[index];
+                SelectEntryPresenter.DrawEntryCard(draw, row, mouse, choice.Candidate.Player.Name,
+                    choice.Status, isComputer: true, selected: index == pickerSelection);
             }
             else
             {
@@ -635,10 +760,23 @@ internal sealed class LocalLeagueWindow : Game
             if (saved.EntryIds.Length > 8)
                 draw.DrawFittedText($"他 {saved.EntryIds.Length - 8} 人", new(1000, y, 620, 40), Muted, .4f);
         }
-        entryScreen.SelectButton.IsEnabled = pickerSelection >= 0;
+        var selectedEntry = picker == Picker.Entry && pickerSelection >= 0 ? selectionChoices[pickerSelection] : null;
+        if (selectedEntry is not null)
+        {
+            draw.DrawDynamicText(selectedEntry.Candidate.Engine.Name, new(1000, 290, 620, 48), Color.White, .46f);
+            draw.DrawDynamicText(protocolMessage ?? selectedEntry.Status, new(1000, 354, 620, 80), Muted, .4f);
+        }
+        if (picker == Picker.Entry)
+        {
+            entryScreen.CheckProtocolButton.Label = protocolCheck is null ? "プロトコル再確認" : "確認中…";
+            entryScreen.CheckProtocolButton.IsEnabled = protocolCheck is null && selectedEntry is not null && selectedEntry.Priority != 3;
+            entryScreen.CheckProtocolButton.Draw(mouse, draw);
+        }
+        entryScreen.SelectButton.IsEnabled = protocolCheck is null && pickerSelection >= 0 &&
+            (picker == Picker.Setup || selectedEntry?.Priority == 0);
         entryScreen.SelectButton.Label = picker == Picker.Setup ? "OPEN" : "SELECT";
-        entryScreen.PreviousButton.IsEnabled = pickerPage > 0;
-        entryScreen.NextButton.IsEnabled = pickerPage + 1 < PageCount(PickerCount, PickerPageSize);
+        entryScreen.PreviousButton.IsEnabled = protocolCheck is null && pickerPage > 0;
+        entryScreen.NextButton.IsEnabled = protocolCheck is null && pickerPage + 1 < PageCount(PickerCount, PickerPageSize);
         entryScreen.SelectButton.Draw(mouse, draw);
         entryScreen.CancelButton.Draw(mouse, draw);
         entryScreen.PreviousButton.Draw(mouse, draw);

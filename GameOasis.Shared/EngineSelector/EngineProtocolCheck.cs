@@ -59,8 +59,12 @@ public static class EngineProtocolCheck
         string command, Func<string, bool> confirms, CancellationToken cancellation = default) =>
         RunAsync(launch, command, confirms, TimeSpan.FromSeconds(10), cancellation);
 
-    public static async Task<EngineProtocolCheckResult> RunAsync(EngineLaunchConfiguration launch,
-        string command, Func<string, bool> confirms, TimeSpan timeout, CancellationToken cancellation)
+    public static Task<EngineProtocolCheckResult> RunAsync(EngineLaunchConfiguration launch,
+        string command, Func<string, bool> confirms, TimeSpan timeout, CancellationToken cancellation) =>
+        RunAsync(launch, command, confirms, timeout, cancellation, "quit");
+
+    internal static async Task<EngineProtocolCheckResult> RunAsync(EngineLaunchConfiguration launch,
+        string command, Func<string, bool> confirms, TimeSpan timeout, CancellationToken cancellation, string quitCommand)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(timeout);
@@ -102,7 +106,7 @@ public static class EngineProtocolCheck
                 {
                     if (!process.HasExited && !token.IsCancellationRequested)
                     {
-                        await process.StandardInput.WriteLineAsync("quit".AsMemory(), grace.Token).ConfigureAwait(false);
+                        await process.StandardInput.WriteLineAsync(quitCommand.AsMemory(), grace.Token).ConfigureAwait(false);
                         await process.StandardInput.FlushAsync(grace.Token).ConfigureAwait(false);
                         await process.WaitForExitAsync(grace.Token).ConfigureAwait(false);
                     }
