@@ -985,7 +985,17 @@ public partial class Game1 : Game
                     Presentation.Pages.Connectors.ConnectorRegistrationScreen.Default.Draw(_presentationServices.Stationery,
                         backgroundMousePosition, _lobbyGuiController.Connectors!.Registrations, _connectorSelectedIndex, IsSelectedConnectorBusy, _connectorRegistrationMessage, _connectorUpdate is not null);
                 else if (_isApplicationSettingsOpen)
-                    ApplicationSettingsScreen.Default.Draw(_presentationServices.Stationery, backgroundMousePosition, _applicationSettingsPage, ApplicationSettings.Current.LogRootDirectory, ApplicationSettings.Current.SgfSaveDirectory, ApplicationSettings.Current.ScreenshotSaveDirectory, _lobbyViewState.ApplicationSettingsPath, _lobbyViewState.GtpEngineSettingsPath, _guiLogFiles, _selectedGuiLogIndex, _applicationSettingsMessage);
+                {
+                    if (_applicationSettingsPage == ApplicationSettingsPage.RecordFolders)
+                        _recordFoldersScreen.Draw(_presentationServices.Stationery, backgroundMousePosition,
+                            _recordFolderRows, _recordFoldersPage, ApplicationSettings.Current.SgfSaveDirectory,
+                            _recordFolders.GetFolder, _canEditRecordFolders, _applicationSettingsMessage);
+                    else
+                        ApplicationSettingsScreen.Default.Draw(_presentationServices.Stationery, backgroundMousePosition,
+                            _applicationSettingsPage, ApplicationSettings.Current.LogRootDirectory,
+                            ApplicationSettings.Current.ScreenshotSaveDirectory, _lobbyViewState.ApplicationSettingsPath,
+                            _lobbyViewState.GtpEngineSettingsPath, _guiLogFiles, _selectedGuiLogIndex, _applicationSettingsMessage);
+                }
                 else
                     _presentationServices.Presentation.DrawTitle(_session, backgroundMousePosition,
                         LobbyScreenPresenter.Create(
@@ -6639,6 +6649,12 @@ public partial class Game1 : Game
 
     private void HandleApplicationSettingsClick(Point point)
     {
+        if (_applicationSettingsPage == ApplicationSettingsPage.RecordFolders)
+        {
+            HandleRecordFoldersClick(point);
+            return;
+        }
+
         var settingsScreen = ApplicationSettingsScreen.Default;
         if (settingsScreen.BackButton.IsHit(point))
         {
@@ -6714,30 +6730,9 @@ public partial class Game1 : Game
             return;
         }
 
-        if (_applicationSettingsPage == ApplicationSettingsPage.OtherFolders && settingsScreen.SgfFolderLink.IsHit(point))
+        if (_applicationSettingsPage == ApplicationSettingsPage.OtherFolders && settingsScreen.RecordFoldersButton.IsHit(point))
         {
-            GuiOperationLog.User("Pressed SGF folder Browse button");
-            var selectedPath = _fileDialogService.SelectFolder(new FolderDialogOptions
-            {
-                InitialDirectory = Directory.Exists(ApplicationSettings.Current.SgfSaveDirectory)
-                    ? ApplicationSettings.Current.SgfSaveDirectory
-                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                Title = "Select the default folder for SGF game records.",
-            });
-            if (selectedPath is not null)
-            {
-                try
-                {
-                    ApplicationSettings.SaveSgfDirectory(selectedPath);
-                    _applicationSettingsMessage = "SAVED. SGF files will start in this folder.";
-                    GuiOperationLog.User("Changed SGF save folder", ApplicationSettings.Current.SgfSaveDirectory);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-                {
-                    _applicationSettingsMessage = "ERROR: " + ex.Message;
-                    ApplicationErrorLog.Write("SETTINGS", "Could not save the SGF folder.", ex);
-                }
-            }
+            OpenRecordFolders();
             return;
         }
 

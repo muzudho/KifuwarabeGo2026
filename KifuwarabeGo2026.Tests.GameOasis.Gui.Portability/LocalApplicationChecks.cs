@@ -24,6 +24,12 @@ internal static class LocalApplicationChecks
             var catalog=new LocalApplicationCatalog(Path.Combine(directory,"apps.local.json"));
             Require(catalog.Load().Count==0,"fresh catalog is empty");catalog.Register(manifestPath);catalog.Register(manifestPath);
             Require(catalog.Load().Count==1,"register is idempotent by application ID");
+            Require(LocalApplicationManifest.Read(manifestPath).GameRecordDirectory is null,
+                "legacy manifests do not declare a game record folder");
+            var reportingDefinition = definition with { GameRecordDirectory = "棋譜 Files" };
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(reportingDefinition, LocalApplicationRequest.Json));
+            Require(LocalApplicationManifest.Read(manifestPath).GameRecordDirectory == "棋譜 Files",
+                "game record folder can be reported through the existing manifest schema");
             var request=new LocalApplicationRequest(1,Guid.NewGuid().ToString("N"),[new("engine","Maple","C:/engines/maple.exe","--a \"two words\"","C:/engines",["USI"])],[new("entry","Maple entry","engine",new System.Collections.Generic.Dictionary<string,string>{{"Threads","3"}})]);
             var path=Path.Combine(directory,"launch with spaces.local.json");var json=JsonSerializer.Serialize(request,LocalApplicationRequest.Json);File.WriteAllText(path,json);
             Require(!json.Contains("password",StringComparison.OrdinalIgnoreCase)&&!json.Contains("identity",StringComparison.OrdinalIgnoreCase)&&!json.Contains("login",StringComparison.OrdinalIgnoreCase),"launch contract has no remote credentials");

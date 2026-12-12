@@ -18,6 +18,10 @@ public sealed record LocalApplicationRequest(int SchemaVersion,string RequestId,
 }
 public sealed record LocalApplicationManifest(int SchemaVersion,string Id,string Title,string Caption,string Executable)
 {
+    // Omitted for apps that do not advertise records. An empty value declares saving without a fixed folder.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? GameRecordDirectory { get; init; }
+
     public static LocalApplicationManifest Read(string path)
     {
         var manifest=JsonSerializer.Deserialize<LocalApplicationManifest>(File.ReadAllText(path),LocalApplicationRequest.Json) ?? throw new FormatException("Empty local application manifest.");

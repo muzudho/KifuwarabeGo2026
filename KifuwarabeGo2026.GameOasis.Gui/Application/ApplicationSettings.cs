@@ -71,8 +71,17 @@ public sealed class ApplicationSettings
     {
         var fullPath = Path.GetFullPath(directory.Trim());
         Directory.CreateDirectory(fullPath);
+        var previousDirectory = Current.SgfSaveDirectory;
         Current.SgfSaveDirectory = fullPath;
-        WriteCurrent();
+        try
+        {
+            WriteCurrent();
+        }
+        catch
+        {
+            Current.SgfSaveDirectory = previousDirectory;
+            throw;
+        }
     }
 
     public static void SaveSgfAutoSaveEnabled(bool enabled)

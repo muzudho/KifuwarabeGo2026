@@ -8,11 +8,6 @@
       "type": "file"
     },
     {
-      "id": "SgfFolder",
-      "label": "SGF",
-      "type": "file"
-    },
-    {
       "id": "ScreenshotFolder",
       "label": "SCREENSHOT",
       "type": "file"

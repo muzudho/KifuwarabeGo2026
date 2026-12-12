@@ -17,6 +17,7 @@ public enum ApplicationSettingsPage
     OtherFolders,
     Other,
     Sound,
+    RecordFolders,
 }
 
 /// <summary>アプリ設定画面と、タイトル右下の設定操作 UI を所有します。</summary>
@@ -39,7 +40,7 @@ public sealed class ApplicationSettingsScreen
         ShutterSoundTestButton = new Button(new Rectangle(1240, 614, 220, 54), "TEST", 0.34f);
         MatchAlarmSoundTestButton = new Button(new Rectangle(1240, 734, 220, 54), "TEST", 0.34f);
         LogRootLink = CreateLink(new Rectangle(440, 374, 1070, 58), "BROWSE");
-        SgfFolderLink = CreateLink(new Rectangle(440, 374, 1070, 70), "BROWSE");
+        RecordFoldersButton = new Button(new Rectangle(458, 376, 540, 60), "棋譜保存場所一覧", 0.37f);
         ScreenshotFolderLink = CreateLink(new Rectangle(440, 564, 1070, 70), "BROWSE");
         ApplicationSettingsFileLink = CreateLink(new Rectangle(440, 374, 1070, 70), "OPEN");
         EngineSettingsFileLink = CreateLink(new Rectangle(440, 564, 1070, 70), "OPEN");
@@ -61,7 +62,7 @@ public sealed class ApplicationSettingsScreen
     public Button ShutterSoundTestButton { get; }
     public Button MatchAlarmSoundTestButton { get; }
     public LinkUnderline LogRootLink { get; }
-    public LinkUnderline SgfFolderLink { get; }
+    public Button RecordFoldersButton { get; }
     public LinkUnderline ScreenshotFolderLink { get; }
     public LinkUnderline ApplicationSettingsFileLink { get; }
     public LinkUnderline EngineSettingsFileLink { get; }
@@ -78,7 +79,7 @@ public sealed class ApplicationSettingsScreen
     public ApplicationSettingsPage? GetTabHit(Point point)
     {
         foreach (var page in Enum.GetValues<ApplicationSettingsPage>())
-            if (GetTabButton(page).IsHit(point)) return page;
+            if (page != ApplicationSettingsPage.RecordFolders && GetTabButton(page).IsHit(point)) return page;
         return null;
     }
 
@@ -94,7 +95,7 @@ public sealed class ApplicationSettingsScreen
         LogItemLinks[selectedIndex].ActionBadge is { IsVisible: true } badge && badge.Bounds.Contains(point);
 
     public void Draw(KfwStationeryDrawingTools drawingContext, Point mousePosition, ApplicationSettingsPage page,
-        string logRoot, string sgfSaveDirectory, string screenshotSaveDirectory,
+        string logRoot, string screenshotSaveDirectory,
         string applicationSettingsPath, string engineSettingsPath,
         IReadOnlyList<string> logFiles, int selectedIndex, string message)
     {
@@ -136,8 +137,8 @@ public sealed class ApplicationSettingsScreen
         }
         else if (page == ApplicationSettingsPage.OtherFolders)
         {
-            drawingContext.DrawVerticalResultSection(new Rectangle(440, 354, 1070, 152), "SGF", new Color(67, 112, 118));
-            DrawValueField(drawingContext, "SgfFolder", string.IsNullOrWhiteSpace(sgfSaveDirectory) ? "(NOT SET - FIRST SAVE WILL BE REMEMBERED)" : sgfSaveDirectory, SgfFolderLink, mousePoint);
+            drawingContext.DrawVerticalResultSection(new Rectangle(440, 354, 1070, 152), "GAME RECORDS", new Color(67, 112, 118));
+            RecordFoldersButton.Draw(mousePoint, drawingContext);
             drawingContext.DrawVerticalResultSection(new Rectangle(440, 548, 1070, 174), "SCREENSHOT", new Color(76, 91, 126));
             DrawValueField(drawingContext, "ScreenshotFolder", screenshotSaveDirectory, ScreenshotFolderLink, mousePoint);
             drawingContext.DrawFittedText("Ctrl + P captures the whole game window, including its frame.", new Rectangle(440, 656, 1020, 28), new Color(180, 195, 195), 0.30f);
@@ -173,6 +174,7 @@ public sealed class ApplicationSettingsScreen
     {
         foreach (var page in Enum.GetValues<ApplicationSettingsPage>())
         {
+            if (page == ApplicationSettingsPage.RecordFolders) continue;
             var bounds = GetTabButton(page).Bounds;
             drawingContext.FillRectangle(bounds, page == selectedPage ? new Color(31, 49, 49) : bounds.Contains(mousePoint) ? new Color(29, 39, 46) : new Color(21, 28, 34));
             var label = page switch { ApplicationSettingsPage.Log => "LOG", ApplicationSettingsPage.OtherFolders => "OTHER FOLDERS", ApplicationSettingsPage.Other => "OTHER", _ => "SOUND" };
