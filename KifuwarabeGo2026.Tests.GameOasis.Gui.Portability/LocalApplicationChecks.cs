@@ -32,6 +32,7 @@ internal static class LocalApplicationChecks
             Require(LocalApplicationManifest.Read(manifestPath).GameRecordDirectory == "棋譜 Files",
                 "game record folder can be reported through the existing manifest schema");
             VerifyRecordFolderReport(manifestPath, directory, definition);
+            VerifyLeague(directory);
             var request=new LocalApplicationRequest(1,Guid.NewGuid().ToString("N"),[new("engine","Maple","C:/engines/maple.exe","--a \"two words\"","C:/engines",["USI"])],[new("entry","Maple entry","engine",new System.Collections.Generic.Dictionary<string,string>{{"Threads","3"}})]);
             var path=Path.Combine(directory,"launch with spaces.local.json");var json=JsonSerializer.Serialize(request,LocalApplicationRequest.Json);File.WriteAllText(path,json);
             Require(!json.Contains("password",StringComparison.OrdinalIgnoreCase)&&!json.Contains("identity",StringComparison.OrdinalIgnoreCase)&&!json.Contains("login",StringComparison.OrdinalIgnoreCase),"launch contract has no remote credentials");
@@ -53,6 +54,23 @@ internal static class LocalApplicationChecks
             Console.WriteLine("PASS: local application registration, dynamic lobby cards, independent child launch, paths with spaces and credential-free request");
         }
         finally{if(File.Exists(manifestPath))File.Delete(manifestPath);Directory.Delete(directory,true);}
+    }
+
+    private static void VerifyLeague(string directory)
+    {
+        var players = Enumerable.Range(1, 4).Select(i => new LeaguePlayer(i.ToString(),
+            $"Entry {i}", "engine", "", null, new System.Collections.Generic.Dictionary<string, string>())).ToArray();
+        var single = LocalLeague.RoundRobin(players, false).ToArray();
+        var doubleRound = LocalLeague.RoundRobin(players, true).ToArray();
+        Require(single.Length == 6 && doubleRound.Length == 12, "league produces one or two games per pair");
+        Require(doubleRound.Select(fixture => (fixture.First.EntryId, fixture.Second.EntryId)).Distinct().Count() == 12,
+            "each direction is played exactly once");
+        Require(single.All(fixture => fixture.First != fixture.Second), "a league cannot pair an entry with itself");
+        var path = Path.Combine(directory, "league-fixture");
+        var result = new LeagueGameResult(LeagueOutcome.SecondWin, "record.sgf", null);
+        LocalLeague.Write(path, result);
+        Require(LocalLeague.Read<LeagueGameResult>(path) == result && !File.Exists(path + ".tmp"),
+            "a complete result is published as a single file");
     }
 
     private static void VerifyRecordFolderReport(string manifestPath, string dataRoot, LocalApplicationManifest definition)

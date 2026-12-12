@@ -1,0 +1,110 @@
+namespace GameOasis.Shared.LocalApplications;
+
+using System.Diagnostics;
+using System.Text.Json;
+
+public sealed record LeaguePlayer(string EntryId, string Name, string Executable, string Arguments,
+    string? WorkingDirectory, IReadOnlyDictionary<string, string> Options);
+
+public sealed record LeagueFixture(LeaguePlayer First, LeaguePlayer Second);
+
+public sealed record LeagueGameRequest(int SchemaVersion, int ParentProcessId, LeaguePlayer First,
+    LeaguePlayer Second, string RecordDirectory)
+{
+    public const string Command = "--game-oasis-league-match";
+    public const int Version = 1;
+}
+
+public enum LeagueOutcome { FirstWin, SecondWin, Draw }
+
+public sealed record LeagueGameResult(LeagueOutcome? Outcome, string? RecordPath, string? Error);
+
+public static class LocalLeague
+{
+    public static IEnumerable<LeagueFixture> RoundRobin(IReadOnlyList<LeaguePlayer> players, bool reverse)
+    {
+        for (var i = 0; i < players.Count - 1; i++)
+            for (var j = i + 1; j < players.Count; j++)
+            {
+                var first = (i + j) % 2 == 1 ? players[i] : players[j];
+                var second = first == players[i] ? players[j] : players[i];
+                yield return new(first, second);
+                if (reverse) yield return new(second, first);
+            }
+    }
+
+    public static void Write<T>(string path, T value)
+    {
+        var temporary = path + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(value, LocalApplicationRequest.Json));
+            File.Move(temporary, path, true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    public static T Read<T>(string path) =>
+        JsonSerializer.Deserialize<T>(File.ReadAllText(path), LocalApplicationRequest.Json)
+        ?? throw new InvalidDataException("空のリーグデータです。");
+
+    public static string ResultPath(string requestPath) => requestPath + ".result";
+    public static string StopPath(string requestPath) => requestPath + ".stop";
+    public static string InstancePath(string requestPath) => requestPath + ".instance.json";
+
+    public static async Task<int> RunMatch(string path, Func<LeagueGameRequest, CancellationToken, Task<LeagueGameResult>> play)
+    {
+        // Let remote match processes take precedence under CPU contention.
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                using var process = Process.GetCurrentProcess();
+                process.PriorityClass = ProcessPriorityClass.BelowNormal;
+            }
+            catch (System.ComponentModel.Win32Exception) { }
+            catch (InvalidOperationException) { }
+        }
+
+        LeagueGameResult result;
+        try
+        {
+            var request = Read<LeagueGameRequest>(path);
+            if (request.SchemaVersion != LeagueGameRequest.Version || request.ParentProcessId <= 0 ||
+                request.First is null || request.Second is null || request.First.EntryId == request.Second.EntryId ||
+                !Path.IsPathFullyQualified(request.RecordDirectory))
+                throw new InvalidDataException("ローカルリーグの対局要求が不正です。");
+
+            using var stop = new CancellationTokenSource();
+            var monitor = WatchParentAsync(request.ParentProcessId, StopPath(path), stop);
+            try
+            {
+                stop.Token.ThrowIfCancellationRequested();
+                result = await play(request, stop.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                await stop.CancelAsync().ConfigureAwait(false);
+                await monitor.ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) { result = new(null, null, "対局を中断しました。"); }
+        catch (Exception error) when (error is not OutOfMemoryException) { result = new(null, null, error.Message); }
+
+        Write(ResultPath(path), result);
+        return result.Outcome.HasValue ? 0 : 1;
+    }
+
+    private static async Task WatchParentAsync(int processId, string stopPath, CancellationTokenSource stop)
+    {
+        try
+        {
+            using var parent = Process.GetProcessById(processId);
+            while (!parent.HasExited && !File.Exists(stopPath))
+                await Task.Delay(100, stop.Token).ConfigureAwait(false);
+            await stop.CancelAsync().ConfigureAwait(false);
+        }
+        catch (ArgumentException) { await stop.CancelAsync().ConfigureAwait(false); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+    }
+}

@@ -13,6 +13,19 @@ internal static class Program
     private static void Main(string[] args)
     {
         KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Configure(args);
+        if (args is ["--local-league", var requestPath])
+        {
+            LocalLeagueWindow.Run(requestPath);
+            return;
+        }
+
+        if (args is [global::GameOasis.Shared.LocalApplications.LeagueGameRequest.Command, var leagueJob])
+        {
+            Environment.ExitCode = global::GameOasis.Shared.LocalApplications.LocalLeague.RunMatch(
+                leagueJob, GoLeagueMatchService.Play).GetAwaiter().GetResult();
+            return;
+        }
+
         var startedAt = DateTimeOffset.Now;
         GuiOperationLog.Initialize(startedAt);
         ApplicationErrorLog.Initialize(startedAt);

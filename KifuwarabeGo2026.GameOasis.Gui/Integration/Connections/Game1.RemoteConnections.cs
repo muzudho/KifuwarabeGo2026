@@ -19,6 +19,8 @@ public partial class Game1
 {
     private readonly RemoteConnectionRegistry _remoteConnections = new();
     private bool _isConnectionsOpen;
+    private bool _showLocalInstances;
+    private int _localInstancesPage;
     private string _selectedConnection = "";
     private (string Id, string RunId)? _connectionToStop;
     private string _connectionsMessage = "";
@@ -62,6 +64,22 @@ public partial class Game1
     {
         var rows = _remoteConnections.Snapshots();
         if (ConnectionSessionsScreen.Back.IsHit(point)) { ReturnToLobbyWithConnections(); return; }
+        if (!_showLocalInstances && ConnectionSessionsScreen.LocalTab.IsHit(point))
+        {
+            _connectionToStop = null;
+            _showLocalInstances = true;
+            _localInstancesPage = 0;
+            return;
+        }
+        if (_showLocalInstances)
+        {
+            var pageSize = ConnectionSessionsScreen.LocalPageSize;
+            if (ConnectionSessionsScreen.RemoteTab.IsHit(point)) _showLocalInstances = false;
+            else if (_localInstancesPage > 0 && ConnectionSessionsScreen.PreviousPage.IsHit(point)) _localInstancesPage--;
+            else if ((_localInstancesPage + 1) * pageSize < LocalApplicationInstances().Length &&
+                ConnectionSessionsScreen.NextPage.IsHit(point)) _localInstancesPage++;
+            return;
+        }
         if (_connectionToStop is { } pending)
         {
             if (ConnectionSessionsScreen.Cancel.IsHit(point)) _connectionToStop = null;
@@ -80,9 +98,21 @@ public partial class Game1
         _connectionsMessage = stopped ? "指定した接続を終了しました。他の接続は続行しています。" : "接続が変更されたか、切断できませんでした。状態を確認してください。";
         GuiOperationLog.User("Requested connection stop", id);
     }
-    private void DrawConnections(Point mouse) => ConnectionSessionsScreen.Draw(_presentationServices!.Stationery, mouse,
-        _remoteConnections.Snapshots(), _selectedConnection, _connectionToStop is not null, _connectionsMessage,
-        "PID " + Environment.ProcessId + (LobbyDataDirectory.IsIsolated ? " / 別設定" : " / 標準設定"));
+    private void DrawConnections(Point mouse)
+    {
+        if (_showLocalInstances)
+        {
+            var instances = LocalApplicationInstances();
+            var lastPage = Math.Max(0, (instances.Length - 1) / ConnectionSessionsScreen.LocalPageSize);
+            _localInstancesPage = Math.Min(lastPage, _localInstancesPage);
+            ConnectionSessionsScreen.DrawLocal(_presentationServices!.Stationery, mouse, instances, _localInstancesPage);
+            return;
+        }
+        ConnectionSessionsScreen.Draw(_presentationServices!.Stationery, mouse,
+            _remoteConnections.Snapshots(), _selectedConnection, _connectionToStop is not null, _connectionsMessage,
+            "PID " + Environment.ProcessId + (LobbyDataDirectory.IsIsolated ? " / 別設定" : " / 標準設定"));
+    }
+
     private void StartAnotherLobby()
     {
         if (IsCatalogSaveInProgress) { ShowMessage("設定を保存しています。完了後にもう一度開いてください。", "別のロビー"); return; }
