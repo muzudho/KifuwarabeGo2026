@@ -112,8 +112,16 @@ public static class EngineProtocolCheck
                     }
                 }
                 catch (Exception error) when (error is IOException or InvalidOperationException or OperationCanceledException) { }
-                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-                catch (InvalidOperationException) { }
+                if (!process.HasExited)
+                {
+                    using var termination = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try
+                    {
+                        process.Kill(entireProcessTree: true);
+                        await process.WaitForExitAsync(termination.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception error) when (error is InvalidOperationException or OperationCanceledException) { }
+                }
                 deadline.Cancel();
                 try { await stderr.ConfigureAwait(false); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }

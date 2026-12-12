@@ -165,7 +165,7 @@ public sealed class SelectEntryPresenter
     }
 
     public static void DrawEntryCard(KfwStationeryDrawingTools drawingContext, Rectangle bounds, Point mousePoint,
-        string name, string detail, bool isComputer, bool selected, bool management = false)
+        string name, string detail, bool isComputer, bool selected, bool management = false, Color? statusColor = null)
     {
         var inspected = management && selected;
         drawingContext.FillRectangle(bounds, selected && !management ? new Color(38, 91, 78) :
@@ -175,12 +175,13 @@ public sealed class SelectEntryPresenter
         if (inspected)
             drawingContext.DrawSelectionFingerIcon(new Vector2(bounds.X - 42, bounds.Center.Y - 6), 1.15f);
         drawingContext.DrawEntryIcon(new Vector2(bounds.X + 34, bounds.Y + 21));
-        drawingContext.DrawDynamicText(name, new Rectangle(bounds.X + 58, bounds.Y + 6, bounds.Width - 78, 32), Color.White, .50f);
+        drawingContext.DrawDynamicText(name, new Rectangle(bounds.X + 58, bounds.Y + 6, bounds.Width - 78, 32),
+            statusColor ?? Color.White, .50f);
         var icon = new Vector2(bounds.X + 66, bounds.Y + 55);
         if (isComputer) drawingContext.DrawEngineIcon(icon);
         else drawingContext.DrawHumanIcon(icon);
         drawingContext.DrawDynamicText(detail, new Rectangle(bounds.X + 90, bounds.Y + 45, bounds.Width - 110, 24),
-            new Color(180, 195, 195), .30f);
+            statusColor ?? new Color(180, 195, 195), .30f);
     }
 
     private static Rectangle GetManagementIdentityBounds(int index) =>

@@ -3,6 +3,7 @@ namespace KifuwarabeGo2026.Tests.GameOasis.Gui.Portability;
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using global::GameOasis.Shared.EngineSelector;
 using KifuwarabeGo2026.GameOasis.Application.Catalogs;
@@ -85,7 +86,27 @@ internal static class EngineProtocolChecks
             session.SetGtpEngineProfiles([unknown, cached]);
             session.RefreshCgosEngineChoices();
             Check(session.GetEngineSelector().Entries.First().Id == cached.Id, "CGOS uses GTP confirmation saved by another app");
-            Console.WriteLine("PASS: shared GTP, USI, UCI and Renju checks, persistence, CGOS ordering and retry.");
+            var silent = MakeProfile("silent", "silent").GetLaunchConfiguration();
+            var timedOut = await EngineProtocolProbe.CheckAsync(silent, EngineProtocolProbe.Usi,
+                TimeSpan.FromMilliseconds(250), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+            Check(!timedOut.Confirmed && timedOut.Message.Contains("タイムアウト"), "A batch can cap a slow handshake");
+
+            File.Delete(marker + ".silent");
+            using var cancellation = new CancellationTokenSource();
+            var pending = EngineProtocolProbe.CheckAsync(silent, EngineProtocolProbe.Usi, cancellation.Token);
+            try
+            {
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (!File.Exists(marker + ".silent")) await Task.Delay(25, deadline.Token);
+            }
+            finally { cancellation.Cancel(); }
+            try
+            {
+                await pending.WaitAsync(TimeSpan.FromSeconds(5));
+                throw new InvalidOperationException("Canceling a slow probe must cancel the task");
+            }
+            catch (OperationCanceledException) when (pending.IsCanceled) { }
+            Console.WriteLine("PASS: shared protocol checks, persistence, CGOS ordering, timeout and cancellation.");
         }
         finally
         {
@@ -104,6 +125,11 @@ internal static class EngineProtocolChecks
     {
         File.AppendAllLines(marker, [Environment.CurrentDirectory]);
         var command = Console.ReadLine();
+        if (reply == "silent")
+        {
+            File.WriteAllText(marker + ".silent", "");
+            Thread.Sleep(Timeout.Infinite);
+        }
         var response = (command, reply) switch
         {
             ("protocol_version", "gtp") => "= 2",
