@@ -8,6 +8,11 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["--host", CgosDisconnectChecks.FixtureHost, "--port", var port, ..])
+            return CgosDisconnectChecks.RunFixture(port);
+        if (args is ["--cgos-disconnect"]) { CgosDisconnectChecks.RunAsync().GetAwaiter().GetResult(); return 0; }
+        if (args is ["--cgos-disconnect", var disconnectManifest])
+        { CgosDisconnectChecks.RunAsync(disconnectManifest).GetAwaiter().GetResult(); return 0; }
         if (args is ["--local-applications"]) { LocalApplicationChecks.Run(); return 0; }
         if (args is ["--record-storage"]) { RecordStorageChecks.Run(); return 0; }
         if (args is ["--connector-registration"]) { ConnectorRegistrationChecks.Run(); return 0; }

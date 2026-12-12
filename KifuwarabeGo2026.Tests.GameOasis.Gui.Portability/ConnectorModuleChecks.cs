@@ -117,7 +117,7 @@ internal static class ConnectorModuleChecks
         return new WeakReference(context);
     }
 
-    private static string FindDevelopmentManifest()
+    internal static string FindDevelopmentManifest()
     {
 #if DEBUG
         const string configuration = "Debug";
