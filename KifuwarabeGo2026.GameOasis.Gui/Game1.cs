@@ -6972,6 +6972,8 @@ public partial class Game1 : Game
 
     private StickyNoteScreenId GetStickyNoteScreen()
     {
+        if (_isApplicationSettingsOpen && _applicationSettingsPage == ApplicationSettingsPage.RecordFolders)
+            return StickyNoteScreenId.RecordFolders;
         if (_session.IsGtpEngineSelectionDialogOpen)
             return StickyNoteScreenId.GtpEngineSelection;
         if (_session.IsTournamentRulesSelectionDialogOpen)
