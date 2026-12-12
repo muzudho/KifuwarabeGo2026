@@ -18,6 +18,7 @@ public enum StickyNoteScreenId
     GtpEngineEdit,
     GtpEngineSelection,
     TournamentRulesSelection,
+    RecordFolders,
 }
 
 /// <summary>画面内の案内の識別子です。</summary>
@@ -37,6 +38,7 @@ public enum StickyNoteKind
     QuickClientIdentityHandleHint,
     GtpEnginePathHint,
     TournamentRulesPathHint,
+    RecordFolderHelp,
 }
 
 public readonly record struct StickyNotePlacement(Rectangle Bounds, Vector2 ConnectorEnd);
@@ -71,6 +73,8 @@ public static class StickyNotePlacementStrategies
             [(StickyNoteScreenId.QuickClientIdentitySelection, StickyNoteKind.QuickClientIdentityHandleHint)] = Fixed(new Rectangle(560, 824, 800, 130), bounds => new Vector2(bounds.Center.X, bounds.Top)),
             [(StickyNoteScreenId.GtpEngineSelection, StickyNoteKind.GtpEnginePathHint)] = AtScreenBottom(),
             [(StickyNoteScreenId.TournamentRulesSelection, StickyNoteKind.TournamentRulesPathHint)] = AtScreenBottom(),
+            [(StickyNoteScreenId.RecordFolders, StickyNoteKind.RecordFolderHelp)] = Fixed(
+                new Rectangle(825, 200, 830, 176), bounds => new Vector2(bounds.Right - 230, bounds.Top)),
         };
 
     public static bool TryGetPlacement(
