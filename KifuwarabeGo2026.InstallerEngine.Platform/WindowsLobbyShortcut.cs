@@ -8,7 +8,7 @@ public static class WindowsLobbyShortcut
 {
     public const string Arguments = "--launch-lobby";
     public const string FileName = "Game Oasis.lnk";
-    public const string Description = "Game Oasis — ロビーを起動";
+    public const string Description = "Game Oasis - Open Lobby";
     private const string LegacyFileName = "きふわらべの碁２０２６.lnk";
 
     public static bool IsInstaller(string target) =>
