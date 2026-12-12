@@ -34,7 +34,7 @@ internal sealed class WindowsInstallerMaintenanceForm : Form
         this.store = store;
         this.shellLinks = shellLinks;
         entries = store.Load();
-        Text = "Kifuwarabe Go 2026 - インストーラー更新";
+        Text = "Game Oasis - インストーラー更新";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new System.Drawing.Size(920, 600);
         MinimumSize = new System.Drawing.Size(860, 560);

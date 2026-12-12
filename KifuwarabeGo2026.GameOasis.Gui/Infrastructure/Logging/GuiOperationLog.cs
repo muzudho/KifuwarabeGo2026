@@ -26,7 +26,7 @@ public static class GuiOperationLog
             _partNumber = 1;
             FilePath = _baseFilePath + ".log";
             File.WriteAllText(FilePath,
-                $"# Kifuwarabe Go 2026 GUI operation log{Environment.NewLine}" +
+                $"# Game Oasis GUI operation log{Environment.NewLine}" +
                 $"# session-started {startedAt:O}{Environment.NewLine}" +
                 $"# Entries marked USER describe input; APP entries describe automatic behavior.{Environment.NewLine}", Utf8);
         }
@@ -56,7 +56,7 @@ public static class GuiOperationLog
                 _partNumber++;
                 FilePath = $"{_baseFilePath}-part{_partNumber:000}.log";
                 File.WriteAllText(FilePath,
-                    $"# Kifuwarabe Go 2026 GUI operation log (continued, part {_partNumber}){Environment.NewLine}", Utf8);
+                    $"# Game Oasis GUI operation log (continued, part {_partNumber}){Environment.NewLine}", Utf8);
             }
             File.AppendAllText(FilePath, entry, Utf8);
         }

@@ -23,7 +23,7 @@ public static class ApplicationErrorLog
             FilePath = Path.Combine(directory, $"application-error-{startedAt:yyyyMMdd-HHmmss}-{KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.InstanceId}.log");
             File.WriteAllText(
                 FilePath,
-                $"# Kifuwarabe Go 2026 application error log{Environment.NewLine}" +
+                $"# Game Oasis application error log{Environment.NewLine}" +
                 $"# started {startedAt:O}{Environment.NewLine}",
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }

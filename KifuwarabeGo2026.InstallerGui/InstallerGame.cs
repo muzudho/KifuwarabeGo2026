@@ -53,8 +53,8 @@ internal sealed class InstallerGame : Game
     {
         var version = typeof(InstallerGame).Assembly.GetName().Version;
         return version is null
-            ? "Kifuwarabe Go 2026 Installer"
-            : $"Kifuwarabe Go 2026 Installer | v{version.Major}.{version.Minor}.{version.Build}";
+            ? "Game Oasis Installer"
+            : $"Game Oasis Installer | v{version.Major}.{version.Minor}.{version.Build}";
     }
 
     protected override void LoadContent()

@@ -14,7 +14,7 @@ public sealed class TitleScreen
 
     private TitleScreen()
     {
-        Headline = new Headline("KIFUWARABE GO 2026", new Vector2(478, 230), new Color(244, 238, 218), 1.05f);
+        Headline = new Headline("Game Oasis", new Vector2(478, 230), new Color(244, 238, 218), 1.05f);
         EntrySettingsLabel = new Headline("ENTRY SETTINGS", new Vector2(460, 338), new Color(125, 225, 255), 0.43f);
         FormalAppsLabel = new Headline("FORMAL APPS", new Vector2(800, 338), new Color(99, 223, 185), 0.43f);
         CasualAppsLabel = new Headline("CASUAL APPS", new Vector2(1140, 338), new Color(255, 190, 92), 0.43f);

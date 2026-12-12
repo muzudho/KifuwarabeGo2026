@@ -16,7 +16,7 @@ public sealed partial class GoAppSession
     {
         var record = new GoGameRecord
         {
-            GameName = "Kifuwarabe Go 2026",
+            GameName = "Oasis Go",
             RuleName = RuleKind.ToString(),
             BlackPlayerName = GetLocalPlayerName(GoStone.Black),
             WhitePlayerName = GetLocalPlayerName(GoStone.White),

@@ -90,7 +90,7 @@ public sealed class InstallerScreen : IDisposable
         var mouse = _draw.ToVirtualPoint(Mouse.GetState().Position);
         _draw.Begin();
         _draw.DrawBackground();
-        _draw.DrawText("KIFUWARABE GO 2026", new Vector2(120, 92), new Color(244, 238, 218), 0.92f);
+        _draw.DrawText("Game Oasis", new Vector2(120, 92), new Color(244, 238, 218), 0.92f);
         _draw.DrawText("INSTALLER", new Vector2(124, 158), new Color(99, 223, 185), 0.38f);
         if (_settingsPage) DrawSettings(mouse); else if (_versionsPage) DrawVersions(mouse); else DrawMain(mouse);
         DrawStatus();
@@ -299,7 +299,7 @@ public sealed class InstallerScreen : IDisposable
         if ((click && _settingsBack.IsHit(point)) || Pressed(keyboard, Keys.Escape) || GamePadPressed(gamePad, Buttons.B)) { _settingsPage = false; return; }
         if (click && _browseInstall.IsHit(point))
         {
-            var selected = _platform.SelectFolder("Select the installation folder for Kifuwarabe Go 2026.", _engine.GetState().InstallationRoot);
+            var selected = _platform.SelectFolder("Select the installation folder for Game Oasis.", _engine.GetState().InstallationRoot);
             if (selected is not null) ApplyInstallationDirectory(selected);
         }
         else if (click && _defaultInstall.IsHit(point)) ApplyInstallationDirectory(null);
