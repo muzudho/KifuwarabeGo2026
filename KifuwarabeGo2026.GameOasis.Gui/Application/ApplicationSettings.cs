@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using KifuwarabeGo2026.InstallerEngine;
+using global::GameOasis.Shared.GameRecords;
 
 public sealed class ApplicationSettings
 {
@@ -82,6 +83,19 @@ public sealed class ApplicationSettings
             Current.SgfSaveDirectory = previousDirectory;
             throw;
         }
+        PublishSgfFolders();
+    }
+
+    internal static void PublishSgfFolders()
+    {
+        var directory = Current.SgfSaveDirectory;
+        RecordFolderReportWriter.TryPublish("reports/oasisgo/record-folders.json",
+            string.IsNullOrWhiteSpace(directory) ? [] :
+            [
+                ("local", "ローカル対局", directory),
+                ("cgos", "CGOS", directory),
+                ("review", "棋譜レビュー", directory),
+            ]);
     }
 
     public static void SaveSgfAutoSaveEnabled(bool enabled)

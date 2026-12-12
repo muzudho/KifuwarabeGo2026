@@ -164,7 +164,7 @@ if ([string]::IsNullOrWhiteSpace($ReleaseNotes)) {
 }
 Assert-FileExists -LiteralPath $ReleaseNotes
 $releaseNotesText = Get-Content -Raw -LiteralPath $ReleaseNotes
-if ($releaseNotesText -notmatch "(?m)^# Kifuwarabe Go 2026 v$([regex]::Escape($Version))\s*$") {
+if ($releaseNotesText -notmatch "(?m)^# (?:Game Oasis|Kifuwarabe Go 2026) v$([regex]::Escape($Version))\s*$") {
     throw "Release notes do not contain the expected v$Version title: $ReleaseNotes"
 }
 
@@ -403,7 +403,7 @@ if ($Force -or $PSCmdlet.ShouldProcess("GitHub release $tag at $localCommit", 'C
     ) + $assets + @(
         '--repo', 'muzudho/KifuwarabeGo2026',
         '--target', $localCommit,
-        '--title', "Kifuwarabe Go 2026 $tag",
+        '--title', "Game Oasis $tag",
         '--notes-file', $ReleaseNotes
     )
     if ($Draft) { $releaseArguments += '--draft' }

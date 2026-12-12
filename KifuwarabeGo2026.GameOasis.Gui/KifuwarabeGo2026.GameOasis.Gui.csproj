@@ -29,6 +29,7 @@
           WorkingDirectory="$(MSBuildProjectDirectory)/.." UseUtf8Encoding="Always" StdOutEncoding="utf-8" StdErrEncoding="utf-8" />
   </Target>
   <ItemGroup>
+    <Compile Include="../GameOasis.Shared/GameRecords/RecordFolderReportWriter.cs" Link="Integration/RecordFolderReportWriter.cs" />
     <Compile Remove="Docs\**" />
     <EmbeddedResource Remove="Docs\**" />
     <None Remove="Docs\**" />

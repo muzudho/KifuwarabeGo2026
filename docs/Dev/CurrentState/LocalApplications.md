@@ -52,6 +52,18 @@ JSON は LocalApplications/Sessions/<ロビーID>/<要求ID>.local.json に置�
 
 ロビー側の保存候補は `LobbyDataDirectory.Root/play-room-record-folders.local.json` にプレイルーム ID ごとに保存する。保存経路への適用は今後の対応とする。既存の共通 SGF フォルダーは一覧上部から変更できる。
 
+| 配布物 | 公開レポートのフォルダー（`reports/` 配下） | 更新のタイミング |
+| --- | --- | --- |
+| Game Oasis の囲碁 | `oasisgo` | ロビー起動時と共通 SGF 設定の変更時 |
+| OasisShogi ローカル対局 | `oasisshogi-local` | ローカル対局画面または対局の起動時 |
+| CSA コネクター | `oasisshogi-csa` | 対局セッションの開始時 |
+| OasisRenju ローカル対局 | `oasisrenju-local` | ローカル対局画面の起動時 |
+| 連珠ローカル対局コネクター | `oasisrenju-connector` | GUI モジュールの初期化時と連続対局の開始時 |
+| OasisChess ローカル対局 | `oasischess-local` | ローカル対局画面の起動時とファイル保存を伴う対局の開始時 |
+| チェスローカル対局コネクター | `oasischess-connector` | GUI モジュールの初期化時と連続対局の開始時 |
+
+各レポートのファイル名は `record-folders.json`。アプリの更新後、ロビーに新しいマニフェストを登録し、対象機能を一度起動すると一覧から参照できる。将棋・連珠・チェスのローカルアプリでは `--report-record-folders`、各コネクターのホストでは `--report-record-folders --config <設定ファイル>` で対局を始めずに出力できる。
+
 ## OasisShogi
 
 OasisShogi の local-app.json が［将棋ローカルマッチ］を定義する。

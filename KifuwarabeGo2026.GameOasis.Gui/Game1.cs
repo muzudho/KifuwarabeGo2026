@@ -352,6 +352,7 @@ public partial class Game1 : Game
         }
         _session.SetCgosConnectionProfiles(_lobbyViewState.CgosConnections);
         RefreshSgfAutoSaveState();
+        ApplicationSettings.PublishSgfFolders();
         _tournamentRulesSetting = new TournamentRulesSetting(
             _session,
             tournamentRules,
