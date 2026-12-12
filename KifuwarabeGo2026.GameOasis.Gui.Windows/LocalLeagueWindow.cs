@@ -1,155 +1,219 @@
 namespace KifuwarabeGo2026.GameOasis.Gui;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
-using global::GameOasis.Shared.GameRecords;
 using global::GameOasis.Shared.LocalApplications;
+using global::StationeryUI.MonoGame;
+using global::StationeryUI.MonoGame.Controls.Button;
+using global::StationeryUI.Windows;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
+using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
+using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Windows;
+using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.RightSidePanel;
+using KifuwarabeGo2026.GameOasis.Gui.Presentation.Shared.SelectEntry;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
-internal sealed class LocalLeagueWindow : Form
+internal sealed class LocalLeagueWindow : Game
 {
-    private sealed record Game(string Key, string Name, string Protocol, string First, string Second)
-    {
-        public override string ToString() => Name;
-    }
+    private sealed record LeagueGame(string Key, string Name, string Protocol, string First, string Second);
+    private sealed record Provider(LeagueGame Game, string Executable);
+    private sealed record Candidate(LeaguePlayer Player, string EngineName);
+    private enum Picker { None, Entry, Setup }
 
-    private sealed record Provider(Game Game, string Executable)
-    {
-        public override string ToString() => Game.Name;
-    }
-
-    private sealed record Participant(LeaguePlayer Player)
-    {
-        public override string ToString() => Player.Name;
-    }
-
-    private sealed record CompletedGame(int Number, LeagueGameResult Result);
-
-    private static readonly Game[] Games =
+    private static readonly LeagueGame[] Games =
     [
         new("Go", "囲碁", "GTP", "黒", "白"),
         new("Shogi", "将棋", "USI", "先手", "後手"),
         new("Renju", "連珠", "renju-json-v1", "黒", "白"),
         new("Chess", "チェス", "UCI", "白", "黒"),
     ];
+    private const int PlayerPageSize = 5;
+    private const int FixturePageSize = 7;
+    private const int PickerPageSize = 6;
+    private static readonly Color Muted = new(180, 195, 195);
 
-    private readonly LocalApplicationRequest request;
+    private readonly GraphicsDeviceManager graphics;
     private readonly string requestPath;
-    private readonly Button create = new() { Text = "リーグを作成する", AutoSize = true };
-    private readonly ComboBox games = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
-    private readonly CheckedListBox entries = new() { Dock = DockStyle.Fill, CheckOnClick = true };
-    private readonly CheckBox reverse = new() { Text = "先後を入れ替えて各組２局", Checked = true, AutoSize = true };
-    private readonly ListBox fixtures = new() { Dock = DockStyle.Fill, HorizontalScrollbar = true };
-    private readonly Button start = new() { Text = "開始", AutoSize = true };
-    private readonly Button stop = new() { Text = "中断", AutoSize = true, Enabled = false };
-    private readonly Button showRecords = new() { Text = "棋譜フォルダーを開く", AutoSize = true, Enabled = false };
-    private readonly Label status = new() { AutoSize = true, Padding = new(3, 7, 3, 0) };
-    private readonly Label standings = new() { AutoSize = true, Padding = new(4) };
-    private readonly TableLayoutPanel setup = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 5, Visible = false };
-    private CancellationTokenSource? cancellation;
-    private bool closeWhenStopped;
-    private string? archive;
+    private readonly LocalApplicationRequest request;
+    private readonly LocalLeagueSetupStore setups = new(Path.Combine(LobbyDataDirectory.Root, "LocalApplications", "LeagueSetups"));
+    private readonly Provider[] providers;
+    private readonly RightSidePanelPlayerSelector playerSelector = new();
+    private readonly SelectEntryScreen entryScreen = SelectEntryScreen.Default;
+    private readonly List<Candidate> players = [];
+    private readonly Dictionary<int, LeagueOutcome> outcomes = [];
+    private readonly ConcurrentQueue<LeagueGameProgress> updates = new();
 
-    private LocalLeagueWindow(string requestPath, LocalApplicationRequest request)
+    private readonly Button close = new(new(1524, 126, 220, 52), "CLOSE", .36f);
+    private readonly Button create = new(new(176, 220, 280, 54), "リーグを作成する", .42f);
+    private readonly Button load = new(new(474, 220, 236, 54), "設定を開く", .42f);
+    private readonly Button save = new(new(1185, 220, 244, 54), "設定を保存", .42f);
+    private readonly Button pairing = new(new(1000, 305, 530, 52), "", .42f);
+    private readonly Button add = new(new(196, 822, 256, 52), "参加者を追加", .42f);
+    private readonly Button playerPrev = new(new(562, 822, 98, 52), "PREV", .34f);
+    private readonly Button playerNext = new(new(728, 822, 98, 52), "NEXT", .34f);
+    private readonly Button fixturePrev = new(new(1422, 822, 98, 52), "PREV", .34f);
+    private readonly Button fixtureNext = new(new(1620, 822, 98, 52), "NEXT", .34f);
+    private readonly Button folder = new(new(1122, 923, 304, 56), "棋譜フォルダーを開く", .38f);
+    private readonly Button start = new(new(1440, 923, 140, 56), "START", .46f);
+    private readonly Button stop = new(new(1598, 923, 146, 56), "STOP", .46f);
+    private readonly Button[] gameButtons;
+
+    private ScreenCanvas? canvas;
+    private KfwStationeryDrawingTools? drawing;
+    private Provider? provider;
+    private Candidate[] candidates = [];
+    private LeagueFixture[] schedule = [];
+    private LocalLeagueSetup[] savedSetups = [];
+    private Picker picker;
+    private Candidate[] selectionChoices = [];
+    private int pickerPage;
+    private int pickerSelection = -1;
+    private int playerToReplace;
+    private int playerPage;
+    private int fixturePage;
+    private int activeGame = -1;
+    private bool reverse = true;
+    private bool closing;
+    private MouseState previousMouse;
+    private KeyboardState previousKeyboard;
+    private string status;
+    private string? setupPath;
+    private string? archive;
+    private Task? run;
+    private CancellationTokenSource? cancellation;
+
+    private LocalLeagueWindow(string requestPath)
     {
         this.requestPath = requestPath;
-        this.request = request;
-        Text = "Game Oasis — ローカルリーグ";
-        ClientSize = new(810, 570);
-        MinimumSize = new(660, 470);
-        StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi;
-
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Padding = new(12) };
-        layout.RowStyles.Add(new(SizeType.AutoSize));
-        layout.RowStyles.Add(new(SizeType.Percent, 100));
-        layout.Controls.Add(new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Controls = { create, status } }, 0, 0);
-        layout.Controls.Add(setup, 0, 1);
-        Controls.Add(layout);
-
-        setup.ColumnStyles.Add(new(SizeType.Percent, 37));
-        setup.ColumnStyles.Add(new(SizeType.Percent, 63));
-        setup.RowStyles.Add(new(SizeType.AutoSize));
-        setup.RowStyles.Add(new(SizeType.AutoSize));
-        setup.RowStyles.Add(new(SizeType.Percent, 100));
-        setup.RowStyles.Add(new(SizeType.AutoSize));
-        setup.RowStyles.Add(new(SizeType.AutoSize));
-        var settings = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Controls = { games, reverse } };
-        setup.Controls.Add(settings, 0, 0);
-        setup.SetColumnSpan(settings, 2);
-        setup.Controls.Add(new Label { Text = "エントリー", AutoSize = true, Padding = new(4) }, 0, 1);
-        setup.Controls.Add(new Label { Text = "対局予定", AutoSize = true, Padding = new(4) }, 1, 1);
-        setup.Controls.Add(entries, 0, 2);
-        setup.Controls.Add(fixtures, 1, 2);
-        setup.Controls.Add(standings, 0, 3);
-        setup.SetColumnSpan(standings, 2);
-        var commands = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Controls = { start, stop, showRecords } };
-        setup.Controls.Add(commands, 0, 4);
-        setup.SetColumnSpan(commands, 2);
-
-        create.Click += (_, _) => CreateLeague();
-        games.SelectedIndexChanged += (_, _) => LoadEntries();
-        reverse.CheckedChanged += (_, _) => Preview();
-        entries.ItemCheck += (_, _) => BeginInvoke((Action)Preview);
-        start.Click += async (_, _) => await RunLeague();
-        stop.Click += (_, _) => cancellation?.Cancel();
-        showRecords.Click += (_, _) =>
+        request = LocalApplicationRequest.Read(requestPath);
+        providers = ReadProviders(out var error);
+        status = error ?? "";
+        gameButtons = providers.Select((item, index) =>
+            new Button(new Rectangle(176 + index * 196, 305, 172, 52), item.Game.Name, .46f)).ToArray();
+        graphics = new GraphicsDeviceManager(this)
         {
-            if (archive is null) return;
-            try { Process.Start(new ProcessStartInfo(archive) { UseShellExecute = true }); }
-            catch (Exception error) when (error is not OutOfMemoryException) { status.Text = error.Message; }
+            PreferredBackBufferWidth = 1280,
+            PreferredBackBufferHeight = 720,
+            SynchronizeWithVerticalRetrace = true,
         };
-        FormClosing += (_, eventArgs) =>
-        {
-            if (cancellation is null) return;
-            eventArgs.Cancel = true;
-            closeWhenStopped = true;
-            cancellation.Cancel();
-        };
+        Window.AllowUserResizing = true;
+        Window.Title = $"Game Oasis | Local League [PID {Environment.ProcessId}]";
+        IsMouseVisible = true;
+        Content.RootDirectory = "Content";
     }
 
     internal static void Run(string path)
     {
         try
         {
-            System.Windows.Forms.Application.EnableVisualStyles();
-            using var window = new LocalLeagueWindow(path, LocalApplicationRequest.Read(path));
-            System.Windows.Forms.Application.Run(window);
+            using var window = new LocalLeagueWindow(path);
+            window.Run();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            MessageBox.Show(error.Message, "ローカルリーグ", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            ApplicationErrorLog.Initialize(DateTimeOffset.Now);
+            ApplicationErrorLog.Write("LOCAL LEAGUE", "The league window could not run.", error);
+            Environment.ExitCode = 1;
         }
         finally
         {
-            DeleteTemporary(path);
-            DeleteTemporary(LocalLeague.InstancePath(path));
+            LocalLeagueRun.DeleteTemporary(path);
+            LocalLeagueRun.DeleteTemporary(LocalLeague.InstancePath(path));
         }
     }
 
-    private void CreateLeague()
+    protected override void LoadContent()
     {
-        setup.Visible = true;
-        games.Items.Clear();
-        var catalog = new LocalApplicationCatalog(Path.Combine(LobbyDataDirectory.Root, "local-applications.local.json"));
-        var providers = new Dictionary<string, Provider>();
-        var executable = Environment.ProcessPath;
-        if (executable is not null)
+        new WindowsWindowIconService().TryApply(Window.Handle);
+        var surface = new ScreenCanvas(GraphicsDevice, Content);
+        canvas = surface;
+        drawing = new KfwStationeryDrawingTools(surface, new WindowsTextRasterizer(),
+            (center, radius, black) => surface.DrawCircle(center, radius, black ? new Color(20, 24, 28) : new Color(235, 235, 228)))
+        {
+            GameOasisLogo = Content.Load<Texture2D>("Brand/GameOasisLogo"),
+        };
+    }
+
+    protected override void UnloadContent()
+    {
+        drawing?.Dispose();
+        canvas?.Dispose();
+        base.UnloadContent();
+    }
+
+    protected override void OnExiting(object sender, ExitingEventArgs args)
+    {
+        if (run is not null)
+        {
+            args.Cancel = true;
+            closing = true;
+            cancellation!.Cancel();
+        }
+        base.OnExiting(sender, args);
+    }
+
+    protected override void Update(GameTime gameTime)
+    {
+        while (updates.TryDequeue(out var update))
+        {
+            archive = update.Archive;
+            activeGame = update.ActiveIndex;
+            fixturePage = activeGame / FixturePageSize;
+            status = $"対局中 {activeGame + 1} / {schedule.Length}";
+            if (update.Result?.Outcome is { } outcome) outcomes[activeGame] = outcome;
+        }
+        if (run is { IsCompleted: true } finished)
+        {
+            status = finished.IsCanceled ? $"中断しました（結果保存 {outcomes.Count} 局）。"
+                : finished.Exception is { } error ? error.GetBaseException().Message : $"全 {schedule.Length} 局が完了しました。";
+            cancellation!.Dispose();
+            cancellation = null;
+            run = null;
+            activeGame = -1;
+            if (closing) Exit();
+        }
+
+        var mouse = Mouse.GetState();
+        var keyboard = Keyboard.GetState();
+        if (IsActive && drawing is not null)
+        {
+            RefreshButtons();
+            if (keyboard.IsKeyDown(Keys.Escape) && previousKeyboard.IsKeyUp(Keys.Escape))
+            {
+                if (picker != Picker.None) picker = Picker.None;
+                else Exit();
+            }
+            else if (mouse.LeftButton == ButtonState.Pressed && previousMouse.LeftButton == ButtonState.Released)
+                Click(drawing.ToVirtualPoint(mouse.Position));
+        }
+        previousMouse = mouse;
+        previousKeyboard = keyboard;
+        base.Update(gameTime);
+    }
+
+    private Provider[] ReadProviders(out string? problem)
+    {
+        problem = null;
+        var byGame = new Dictionary<string, Provider>();
+        if (Environment.ProcessPath is { } executable)
         {
             if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-                executable = System.Reflection.Assembly.GetEntryAssembly()!.Location;
-            var go = Games.Single(game => game.Key == "Go");
-            providers.Add(go.Key, new(go, executable));
+                executable = Assembly.GetEntryAssembly()!.Location;
+            byGame.Add("Go", new(Games[0], executable));
         }
         try
         {
+            var catalog = new LocalApplicationCatalog(Path.Combine(LobbyDataDirectory.Root, "local-applications.local.json"));
             foreach (var registration in catalog.Load())
             {
                 try
@@ -157,187 +221,358 @@ internal sealed class LocalLeagueWindow : Form
                     var manifest = LocalApplicationManifest.Read(registration.ManifestPath);
                     var game = Games.FirstOrDefault(value => value.Key == manifest.LocalLeagueGame);
                     if (manifest.Id == registration.Id && game is not null)
-                        providers.TryAdd(game.Key, new(game, manifest.ExecutablePath(registration.ManifestPath)));
+                        byGame.TryAdd(game.Key, new(game, manifest.ExecutablePath(registration.ManifestPath)));
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or FormatException or System.Text.Json.JsonException) { }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or FormatException or JsonException) { }
             }
-            foreach (var game in Games)
-                if (providers.TryGetValue(game.Key, out var provider)) games.Items.Add(provider);
         }
-        catch (Exception error) when (error is not OutOfMemoryException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or JsonException)
         {
-            status.Text = error.Message;
-            return;
+            problem = error.Message;
         }
-        if (games.Items.Count > 0) games.SelectedIndex = 0;
-        else status.Text = "対応する対局サービスの local-app.json を登録してください。";
-        Preview();
+        return Games.Where(game => byGame.ContainsKey(game.Key)).Select(game => byGame[game.Key]).ToArray();
     }
 
-    private void LoadEntries()
+    private void SelectGame(Provider next)
     {
-        entries.Items.Clear();
-        if (games.SelectedItem is not Provider provider) return;
-        try { LocalLeague.Write(LocalLeague.InstancePath(requestPath), provider.Game.Name); }
+        provider = next;
+        players.Clear();
+        playerPage = 0;
+        setupPath = null;
+        candidates = (from entry in request.Entries
+                      join engine in request.Engines on entry.EngineId equals engine.Id
+                      where engine.ConfirmedProtocols.Contains(next.Game.Protocol, StringComparer.OrdinalIgnoreCase)
+                      select new Candidate(new(entry.Id, entry.Name, engine.Executable, engine.Arguments,
+                          engine.WorkingDirectory, entry.Options), engine.Name)).ToArray();
+        try { LocalLeague.Write(LocalLeague.InstancePath(requestPath), next.Game.Name); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        foreach (var entry in request.Entries)
-        {
-            var engine = request.Engines.FirstOrDefault(e => e.Id == entry.EngineId &&
-                e.ConfirmedProtocols.Any(protocol => protocol.Equals(provider.Game.Protocol, StringComparison.OrdinalIgnoreCase)));
-            if (engine is not null)
-                entries.Items.Add(new Participant(new(entry.Id, entry.Name, engine.Executable, engine.Arguments,
-                    engine.WorkingDirectory, entry.Options)));
-        }
         Preview();
     }
-
-    private LeaguePlayer[] SelectedPlayers() =>
-        entries.CheckedItems.Cast<Participant>().Select(p => p.Player).ToArray();
 
     private void Preview()
     {
-        if (cancellation is not null || games.SelectedItem is not Provider provider) return;
-        var schedule = LocalLeague.RoundRobin(SelectedPlayers(), reverse.Checked).ToArray();
-        fixtures.Items.Clear();
-        foreach (var fixture in schedule)
-            fixtures.Items.Add(FixtureLabel(provider.Game, fixture));
-        status.Text = schedule.Length == 0 ? "エントリーを２件以上選んでください。" : $"{schedule.Length} 局";
-        start.Enabled = schedule.Length > 0;
+        schedule = LocalLeague.RoundRobin(players.Select(player => player.Player).ToArray(), reverse).ToArray();
+        fixturePage = 0;
+        outcomes.Clear();
+        status = players.Count < 2 ? "エントリーを２件以上選んでください。" : $"{schedule.Length} 局";
     }
 
-    private static string FixtureLabel(Game game, LeagueFixture fixture) =>
-        $"{game.First} {fixture.First.Name} — {game.Second} {fixture.Second.Name}";
-
-    private async Task RunLeague()
+    private void RefreshButtons()
     {
-        if (cancellation is not null || games.SelectedItem is not Provider provider) return;
-        var players = SelectedPlayers();
-        var schedule = LocalLeague.RoundRobin(players, reverse.Checked).ToArray();
-        if (schedule.Length == 0) return;
-        var played = new List<CompletedGame>();
-        var scores = players.ToDictionary(player => player.EntryId, _ => 0d);
-        using var source = new CancellationTokenSource();
-        cancellation = source;
-        SetRunning(true);
-        standings.Text = "";
+        var idle = run is null;
+        create.IsEnabled = idle && providers.Length > 0;
+        load.IsEnabled = idle;
+        save.IsEnabled = idle && provider is not null;
+        foreach (var button in gameButtons) button.IsEnabled = idle;
+        pairing.IsEnabled = idle;
+        pairing.Label = reverse ? "先後を入れ替えて各組２局" : "各組１局";
+        add.IsEnabled = idle && players.Count < candidates.Length;
+        playerPrev.IsEnabled = playerPage > 0;
+        playerNext.IsEnabled = (playerPage + 1) * PlayerPageSize < players.Count;
+        fixturePrev.IsEnabled = fixturePage > 0;
+        fixtureNext.IsEnabled = (fixturePage + 1) * FixturePageSize < schedule.Length;
+        folder.IsEnabled = archive is not null;
+        start.IsEnabled = idle && schedule.Length > 0;
+        stop.IsEnabled = !idle && cancellation?.IsCancellationRequested == false;
+    }
+
+    private static Rectangle PlayerBounds(int slot) => new(192, 460 + slot * 68, 576, 58);
+    private static Button RemoveButton(int slot) => new(new(778, 468 + slot * 68, 66, 42), "×", .42f);
+
+    private void Click(Point point)
+    {
+        if (picker != Picker.None) { ClickPicker(point); return; }
+        if (close.IsHit(point)) { Exit(); return; }
+        if (create.IsHit(point))
+        {
+            reverse = true;
+            SelectGame(providers[0]);
+            return;
+        }
+        if (load.IsHit(point)) { OpenSetups(); return; }
+        if (provider is null) return;
+        if (save.IsHit(point)) { SaveSetup(announce: true); return; }
+        for (var index = 0; index < gameButtons.Length; index++)
+            if (gameButtons[index].IsHit(point) && provider != providers[index]) { SelectGame(providers[index]); return; }
+        if (pairing.IsHit(point)) { reverse = !reverse; Preview(); return; }
+        if (add.IsHit(point)) { OpenEntries(players.Count); return; }
+        if (playerPrev.IsHit(point)) { playerPage--; return; }
+        if (playerNext.IsHit(point)) { playerPage++; return; }
+        if (fixturePrev.IsHit(point)) { fixturePage--; return; }
+        if (fixtureNext.IsHit(point)) { fixturePage++; return; }
+        if (folder.IsHit(point)) { OpenArchive(); return; }
+        if (start.IsHit(point)) { StartLeague(); return; }
+        if (stop.IsHit(point)) { cancellation?.Cancel(); return; }
+        if (run is not null || outcomes.Count > 0) return;
+        for (var slot = 0; slot < PlayerPageSize; slot++)
+        {
+            var index = playerPage * PlayerPageSize + slot;
+            if (index >= players.Count) break;
+            if (PlayerBounds(slot).Contains(point)) { OpenEntries(index); return; }
+            if (!RemoveButton(slot).IsHit(point)) continue;
+            players.RemoveAt(index);
+            playerPage = Math.Min(playerPage, Math.Max(0, (players.Count - 1) / PlayerPageSize));
+            Preview();
+            return;
+        }
+    }
+
+    private void OpenEntries(int index)
+    {
+        playerToReplace = index;
+        selectionChoices = candidates.Where(candidate => !players.Contains(candidate) ||
+            index < players.Count && players[index] == candidate).ToArray();
+        pickerSelection = index < players.Count ? Array.IndexOf(selectionChoices, players[index]) : -1;
+        pickerPage = Math.Max(0, pickerSelection / PickerPageSize);
+        picker = Picker.Entry;
+    }
+
+    private void OpenSetups()
+    {
+        try
+        {
+            savedSetups = setups.Load();
+            pickerSelection = -1;
+            pickerPage = 0;
+            picker = Picker.Setup;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { status = error.Message; }
+    }
+
+    private int PickerCount => picker == Picker.Entry ? selectionChoices.Length : savedSetups.Length;
+
+    private void ClickPicker(Point point)
+    {
+        if (entryScreen.CancelButton.IsHit(point)) { picker = Picker.None; return; }
+        if (entryScreen.PreviousButton.IsHit(point) && pickerPage > 0) { pickerPage--; return; }
+        if (entryScreen.NextButton.IsHit(point) && (pickerPage + 1) * PickerPageSize < PickerCount) { pickerPage++; return; }
+        if (entryScreen.GetEntryItemHit(point, pickerPage, PickerPageSize, PickerCount) is { } index)
+        {
+            pickerSelection = index;
+            return;
+        }
+        if (!entryScreen.SelectButton.IsHit(point) || pickerSelection < 0) return;
+        if (picker == Picker.Entry)
+        {
+            var item = selectionChoices[pickerSelection];
+            if (playerToReplace == players.Count) players.Add(item);
+            else players[playerToReplace] = item;
+            playerPage = playerToReplace / PlayerPageSize;
+            Preview();
+        }
+        else
+        {
+            var saved = savedSetups[pickerSelection];
+            var match = providers.FirstOrDefault(value => value.Game.Key == saved.Game);
+            if (match is null) { status = "この設定の対局サービスを登録してください。"; picker = Picker.None; return; }
+            reverse = saved.Reverse;
+            SelectGame(match);
+            foreach (var id in saved.EntryIds)
+                if (candidates.FirstOrDefault(candidate => candidate.Player.EntryId == id) is { } player)
+                    players.Add(player);
+            Preview();
+            var unavailable = saved.EntryIds.Length - players.Count;
+            status = unavailable == 0 ? $"設定を読み込みました · {players.Count} 人"
+                : $"設定を読み込みました · 現在使えないエントリー {unavailable} 件";
+        }
+        picker = Picker.None;
+    }
+
+    private bool SaveSetup(bool announce)
+    {
+        try
+        {
+            setupPath = setups.Save(setupPath, provider!.Game.Key, reverse, players.Select(player => player.Player.EntryId));
+            if (announce) status = $"設定を保存しました · {players.Count} 人";
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            status = error.Message;
+            return false;
+        }
+    }
+
+    private void StartLeague()
+    {
+        if (!SaveSetup(announce: false)) return;
         archive = null;
-        showRecords.Enabled = false;
-        try
+        activeGame = -1;
+        outcomes.Clear();
+        var entrants = players.Select(player => player.Player).ToArray();
+        var game = provider!;
+        var fixtures = schedule;
+        cancellation = new();
+        var token = cancellation.Token;
+        status = "対局を準備しています。";
+        run = Task.Run(() => LocalLeagueRun.RunAsync(requestPath, game.Executable, game.Game.Key,
+            entrants, fixtures, updates.Enqueue, token), token);
+    }
+
+    private void OpenArchive()
+    {
+        try { using var process = Process.Start(new ProcessStartInfo(archive!) { UseShellExecute = true }); }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception) { status = error.Message; }
+    }
+
+    protected override void Draw(GameTime gameTime)
+    {
+        GraphicsDevice.Clear(new Color(12, 18, 23));
+        if (drawing is not { } draw) return;
+        var mouse = draw.ToVirtualPoint(Mouse.GetState().Position);
+        RefreshButtons();
+        draw.Begin();
+        draw.DrawBackground();
+        draw.FillRectangle(new(138, 98, 1644, 914), new Color(19, 24, 31, 245));
+        draw.DrawRectangle(new(138, 98, 1644, 914), 2, new Color(76, 107, 110));
+        draw.DrawFittedText("ローカルリーグ", new(176, 122, 880, 60), Color.White, .76f);
+        close.Draw(mouse, draw);
+        create.Draw(mouse, draw);
+        load.Draw(mouse, draw);
+        if (provider is not null)
         {
-            var roomId = "local-league:" + provider.Game.Key.ToLowerInvariant();
-            var storage = GameRecordStorage.Read(roomId, provider.Game.Key);
-            var root = storage.TryUsePrimary(out var primary) ? primary : Path.Combine(LobbyDataDirectory.Root, "Kifu", provider.Game.Key);
-            archive = Path.Combine(root, "LocalLeague", DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(archive);
-            GameRecordStorage.ReportUsedDirectory(roomId, root);
-            showRecords.Enabled = true;
-            var summary = Path.Combine(archive, "league.json");
-            void Save() => LocalLeague.Write(summary, new { schemaVersion = 1, game = provider.Game.Key, players, schedule, completed = played });
-            Save();
-            for (var index = 0; index < schedule.Length; index++)
+            save.Draw(mouse, draw);
+            for (var index = 0; index < gameButtons.Length; index++)
             {
-                source.Token.ThrowIfCancellationRequested();
-                var fixture = schedule[index];
-                status.Text = $"対局中 {index + 1} / {schedule.Length}";
-                fixtures.SelectedIndex = index;
-                var result = await Play(provider, fixture, index + 1, source.Token);
-                played.Add(new(index + 1, result));
-                Save();
-                if (result.Outcome is null) throw new IOException(result.Error ?? "対局結果を取得できませんでした。");
-                fixtures.Items[index] = $"{FixtureLabel(provider.Game, fixture)} · {OutcomeLabel(provider.Game, result.Outcome.Value)}";
-                if (result.Outcome == LeagueOutcome.Draw)
-                {
-                    scores[fixture.First.EntryId] += .5;
-                    scores[fixture.Second.EntryId] += .5;
-                }
-                else scores[result.Outcome == LeagueOutcome.FirstWin ? fixture.First.EntryId : fixture.Second.EntryId]++;
-                standings.Text = string.Join("   ", players.OrderByDescending(player => scores[player.EntryId])
-                    .Select(player => $"{player.Name} {scores[player.EntryId]:0.0}"));
+                var button = gameButtons[index];
+                button.Draw(mouse, draw);
+                if (provider == providers[index]) draw.FillRectangle(new(176 + index * 196, 360, 172, 4), new Color(147, 244, 200));
             }
-            status.Text = $"全 {schedule.Length} 局が完了しました。";
+            pairing.Draw(mouse, draw);
+            DrawPlayers(draw, mouse);
+            DrawFixtures(draw, mouse);
+            folder.Draw(mouse, draw);
+            start.Draw(mouse, draw);
+            stop.Draw(mouse, draw);
         }
-        catch (OperationCanceledException) when (source.IsCancellationRequested) { status.Text = $"中断しました（結果保存 {played.Count} 局）。"; }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            status.Text = "リーグを停止しました。";
-            MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
-        finally
-        {
-            cancellation = null;
-            SetRunning(false);
-            if (closeWhenStopped) Close();
-        }
+        draw.DrawDynamicText(status, new(176, 918, 916, 65), new Color(178, 223, 212), .44f);
+        if (picker != Picker.None) DrawPicker(draw, mouse);
+        draw.End();
+        base.Draw(gameTime);
     }
 
-    private async Task<LeagueGameResult> Play(Provider provider, LeagueFixture fixture, int number, CancellationToken token)
+    private void DrawPlayers(KfwStationeryDrawingTools draw, Point mouse)
     {
-        var path = requestPath + "." + number + ".match.json";
-        var resultPath = LocalLeague.ResultPath(path);
-        var stopPath = LocalLeague.StopPath(path);
-        LocalLeague.Write(path, new LeagueGameRequest(LeagueGameRequest.Version, Environment.ProcessId,
-            fixture.First, fixture.Second, Path.Combine(archive!, $"game-{number:D4}")));
-        try
+        var box = new Rectangle(176, 389, 682, 502);
+        draw.DrawVerticalResultSection(box, "PLAYERS", new Color(76, 91, 126));
+        draw.DrawFittedText($"参加者 {players.Count} 人", new(198, 404, 460, 40), Muted, .46f);
+        var scores = players.ToDictionary(player => player.Player.EntryId, _ => 0d);
+        foreach (var (index, result) in outcomes)
         {
-            var startInfo = new ProcessStartInfo(provider.Executable)
+            var fixture = schedule[index];
+            if (result != LeagueOutcome.SecondWin) scores[fixture.First.EntryId] += result == LeagueOutcome.Draw ? .5 : 1;
+            if (result != LeagueOutcome.FirstWin) scores[fixture.Second.EntryId] += result == LeagueOutcome.Draw ? .5 : 1;
+        }
+        var visiblePlayers = outcomes.Count == 0 ? players.AsEnumerable()
+            : players.OrderByDescending(player => scores[player.Player.EntryId]);
+        foreach (var (candidate, slot) in visiblePlayers.Skip(playerPage * PlayerPageSize).Take(PlayerPageSize)
+                     .Select((candidate, slot) => (candidate, slot)))
+        {
+            var row = new PlayerSelector(PlayerBounds(slot), (playerPage * PlayerPageSize + slot + 1).ToString(),
+                candidate.Player.Name, Enabled: run is null && outcomes.Count == 0, IsComputer: true);
+            playerSelector.DrawEntryField(draw, row, mouse);
+            if (outcomes.Count == 0)
             {
-                WorkingDirectory = Path.GetDirectoryName(provider.Executable),
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            if (Path.GetExtension(provider.Executable).Equals(".dll", StringComparison.OrdinalIgnoreCase))
-            {
-                startInfo.FileName = "dotnet";
-                startInfo.ArgumentList.Add(provider.Executable);
+                var remove = RemoveButton(slot);
+                remove.IsEnabled = run is null;
+                remove.Draw(mouse, draw);
             }
-            startInfo.ArgumentList.Add(LeagueGameRequest.Command);
-            startInfo.ArgumentList.Add(path);
-            using var worker = Process.Start(startInfo) ?? throw new IOException("対局サービスを起動できませんでした。");
-            try { await worker.WaitForExitAsync(token); }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                File.WriteAllText(stopPath, "");
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                try { await worker.WaitForExitAsync(deadline.Token); }
-                catch (OperationCanceledException)
-                {
-                    if (!worker.HasExited) worker.Kill(entireProcessTree: true);
-                    await worker.WaitForExitAsync();
-                }
-                throw;
-            }
-            var result = File.Exists(resultPath) ? LocalLeague.Read<LeagueGameResult>(resultPath)
-                : new(null, null, $"対局サービスが結果を返さず終了しました（終了コード {worker.ExitCode}）。");
-            if (result.Outcome.HasValue && (worker.ExitCode != 0 || !File.Exists(result.RecordPath)))
-                return new(null, result.RecordPath, "対局サービスが正常終了しなかったか、棋譜が見つかりません。");
-            return result;
+            else draw.DrawFittedText(scores[candidate.Player.EntryId].ToString("0.0"), new(778, row.Bounds.Y + 8, 67, 40), Color.White, .44f);
         }
-        finally
+        if (candidates.Length == 0)
+            draw.DrawFittedText("この競技で使えるエントリーがありません。", new(198, 480, 630, 45), Muted, .41f);
+        add.Draw(mouse, draw);
+        playerPrev.Draw(mouse, draw);
+        playerNext.Draw(mouse, draw);
+        draw.DrawFittedText($"{playerPage + 1}/{PageCount(players.Count, PlayerPageSize)}", new(672, 826, 54, 45), Muted, .34f);
+    }
+
+    private void DrawFixtures(KfwStationeryDrawingTools draw, Point mouse)
+    {
+        draw.DrawVerticalResultSection(new(902, 389, 842, 502), "MATCHES", new Color(62, 112, 105));
+        draw.DrawFittedText($"対局予定 {schedule.Length} 局", new(930, 404, 780, 40), Muted, .46f);
+        var game = provider!.Game;
+        for (var slot = 0; slot < FixturePageSize; slot++)
         {
-            DeleteTemporary(path);
-            DeleteTemporary(resultPath);
-            DeleteTemporary(stopPath);
+            var index = fixturePage * FixturePageSize + slot;
+            if (index >= schedule.Length) break;
+            var fixture = schedule[index];
+            var row = new Rectangle(930, 455 + slot * 51, 782, 45);
+            draw.DrawDataRowFrame(row, active: index == activeGame);
+            var result = outcomes.TryGetValue(index, out var outcome) ? outcome switch
+            {
+                LeagueOutcome.FirstWin => $" · {game.First}勝ち",
+                LeagueOutcome.SecondWin => $" · {game.Second}勝ち",
+                _ => " · 引き分け",
+            } : "";
+            draw.DrawDynamicText($"{index + 1}. {game.First} {fixture.First.Name} — {game.Second} {fixture.Second.Name}{result}",
+                new(row.X + 12, row.Y + 4, row.Width - 24, row.Height - 8), Color.White, .43f);
         }
+        fixturePrev.Draw(mouse, draw);
+        fixtureNext.Draw(mouse, draw);
+        draw.DrawFittedText($"{fixturePage + 1}/{PageCount(schedule.Length, FixturePageSize)}", new(1530, 826, 86, 45), Muted, .36f);
     }
 
-    private static string OutcomeLabel(Game game, LeagueOutcome result) => result switch
+    private void DrawPicker(KfwStationeryDrawingTools draw, Point mouse)
     {
-        LeagueOutcome.FirstWin => game.First + "勝ち",
-        LeagueOutcome.SecondWin => game.Second + "勝ち",
-        _ => "引き分け",
-    };
-
-    private void SetRunning(bool running)
-    {
-        create.Enabled = games.Enabled = entries.Enabled = reverse.Enabled = start.Enabled = !running;
-        stop.Enabled = running;
+        var box = entryScreen.DialogBounds;
+        draw.FillRectangle(new(0, 0, draw.ScreenWidth, draw.ScreenHeight), new Color(0, 0, 0, 145));
+        draw.FillRectangle(box, new Color(19, 24, 31, 250));
+        draw.DrawRectangle(box, 2, new Color(116, 145, 146));
+        draw.DrawFittedText(picker == Picker.Entry ? "SELECT ENTRY" : "保存したリーグ設定",
+            new(box.X + 36, box.Y + 32, 860, 62), Color.White, .64f);
+        draw.FillRectangle(entryScreen.EntryListBounds, new Color(15, 20, 26));
+        draw.DrawRectangle(entryScreen.EntryListBounds, 1, new Color(67, 84, 92));
+        for (var slot = 0; slot < PickerPageSize; slot++)
+        {
+            var index = pickerPage * PickerPageSize + slot;
+            if (index >= PickerCount) break;
+            var row = entryScreen.GetEntryItemBounds(slot);
+            if (picker == Picker.Entry)
+            {
+                var candidate = selectionChoices[index];
+                SelectEntryPresenter.DrawEntryCard(draw, row, mouse, candidate.Player.Name,
+                    $"ENGINE: {candidate.EngineName}", true, index == pickerSelection);
+            }
+            else
+            {
+                var saved = savedSetups[index];
+                var label = Games.FirstOrDefault(game => game.Key == saved.Game)?.Name ?? saved.Game;
+                draw.DrawDataRowFrame(row, active: index == pickerSelection, hovered: row.Contains(mouse));
+                draw.DrawFittedText($"{label} · {saved.SavedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}",
+                    new(row.X + 16, row.Y + 6, row.Width - 32, 31), Color.White, .46f);
+                draw.DrawFittedText($"{saved.EntryIds.Length} 人 · {(saved.Reverse ? "先後を入れ替えて各組２局" : "各組１局")}",
+                    new(row.X + 16, row.Y + 39, row.Width - 32, 26), Muted, .36f);
+            }
+        }
+        if (picker == Picker.Setup && PickerCount == 0)
+            draw.DrawFittedText("保存した設定はありません。", new(278, 300, 600, 54), Muted, .44f);
+        if (picker == Picker.Setup && pickerSelection >= 0)
+        {
+            var saved = savedSetups[pickerSelection];
+            var y = 290;
+            var names = request.Entries.ToDictionary(entry => entry.Id, entry => entry.Name);
+            foreach (var id in saved.EntryIds.Take(8))
+            {
+                draw.DrawDynamicText(names.GetValueOrDefault(id, "現在使えないエントリー"),
+                    new(1000, y, 620, 40), Color.White, .44f);
+                y += 50;
+            }
+            if (saved.EntryIds.Length > 8)
+                draw.DrawFittedText($"他 {saved.EntryIds.Length - 8} 人", new(1000, y, 620, 40), Muted, .4f);
+        }
+        entryScreen.SelectButton.IsEnabled = pickerSelection >= 0;
+        entryScreen.SelectButton.Label = picker == Picker.Setup ? "OPEN" : "SELECT";
+        entryScreen.PreviousButton.IsEnabled = pickerPage > 0;
+        entryScreen.NextButton.IsEnabled = pickerPage + 1 < PageCount(PickerCount, PickerPageSize);
+        entryScreen.SelectButton.Draw(mouse, draw);
+        entryScreen.CancelButton.Draw(mouse, draw);
+        entryScreen.PreviousButton.Draw(mouse, draw);
+        entryScreen.NextButton.Draw(mouse, draw);
+        draw.DrawFittedText($"{pickerPage + 1}/{PageCount(PickerCount, PickerPageSize)}",
+            entryScreen.PageNumberBounds, Muted, .36f);
     }
 
-    private static void DeleteTemporary(string path)
-    {
-        try { File.Delete(path); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
+    private static int PageCount(int count, int size) => Math.Max(1, (count + size - 1) / size);
 }

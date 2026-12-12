@@ -84,24 +84,12 @@ public sealed class SelectEntryPresenter
             var index = order[start + slot];
             var bounds = PlayerSelectionItemBounds(slot);
             var selected = index == session.PlayerDialogSelectionIndex;
-            var hovered = bounds.Contains(mousePoint);
             var player = session.EntryProfiles[index];
-            var inspected = management && selected;
-            drawingContext.FillRectangle(bounds, selected && !management ? new Color(38, 91, 78) : hovered ? new Color(42, 53, 61) : new Color(27, 35, 42));
-            drawingContext.DrawRectangle(bounds, selected ? 2 : 1, inspected ? new Color(125, 225, 255) : selected ? new Color(190, 255, 229) : new Color(73, 91, 98));
-            if (inspected)
-                drawingContext.DrawSelectionFingerIcon(new Vector2(bounds.X - 42, bounds.Center.Y - 6), 1.15f);
-            drawingContext.DrawEntryIcon(new Vector2(bounds.X + 34, bounds.Y + 21));
-            drawingContext.DrawFittedText(player.DisplayName, new Rectangle(bounds.X + 58, bounds.Y + 6, bounds.Width - 78, 32), Color.White, 0.50f);
             var detail = session.GetPlayerSelectionDetail(index);
-            var detailText = player.Kind == EntryProfileKind.Computer ? $"ENGINE: {detail}" : detail;
-            if (cgos && player.Kind == EntryProfileKind.Computer)
-                detailText += $" / {session.CgosEntryProtocolStatus(index)}";
-            if (player.Kind == EntryProfileKind.Computer)
-                drawingContext.DrawEngineIcon(new Vector2(bounds.X + 66, bounds.Y + 55));
-            else
-                drawingContext.DrawHumanIcon(new Vector2(bounds.X + 66, bounds.Y + 55));
-            drawingContext.DrawFittedText(detailText, new Rectangle(bounds.X + 90, bounds.Y + 45, bounds.Width - 110, 24), new Color(180, 195, 195), 0.30f);
+            var isComputer = player.Kind == EntryProfileKind.Computer;
+            var detailText = isComputer ? $"ENGINE: {detail}" : detail;
+            if (cgos && isComputer) detailText += $" / {session.CgosEntryProtocolStatus(index)}";
+            DrawEntryCard(drawingContext, bounds, mousePoint, player.DisplayName, detailText, isComputer, selected, management);
         }
 
         drawingContext.FillRectangle(PlayerSelectionClientIdentityListBounds, new Color(15, 20, 26));
@@ -174,6 +162,25 @@ public sealed class SelectEntryPresenter
                 ? $"ENGINE: {session.GetEntryProfileSummary(player)}"
                 : session.GetEntryProfileSummary(player),
             player => player.Kind == EntryProfileKind.Computer);
+    }
+
+    public static void DrawEntryCard(KfwStationeryDrawingTools drawingContext, Rectangle bounds, Point mousePoint,
+        string name, string detail, bool isComputer, bool selected, bool management = false)
+    {
+        var inspected = management && selected;
+        drawingContext.FillRectangle(bounds, selected && !management ? new Color(38, 91, 78) :
+            bounds.Contains(mousePoint) ? new Color(42, 53, 61) : new Color(27, 35, 42));
+        drawingContext.DrawRectangle(bounds, selected ? 2 : 1, inspected ? new Color(125, 225, 255) :
+            selected ? new Color(190, 255, 229) : new Color(73, 91, 98));
+        if (inspected)
+            drawingContext.DrawSelectionFingerIcon(new Vector2(bounds.X - 42, bounds.Center.Y - 6), 1.15f);
+        drawingContext.DrawEntryIcon(new Vector2(bounds.X + 34, bounds.Y + 21));
+        drawingContext.DrawDynamicText(name, new Rectangle(bounds.X + 58, bounds.Y + 6, bounds.Width - 78, 32), Color.White, .50f);
+        var icon = new Vector2(bounds.X + 66, bounds.Y + 55);
+        if (isComputer) drawingContext.DrawEngineIcon(icon);
+        else drawingContext.DrawHumanIcon(icon);
+        drawingContext.DrawDynamicText(detail, new Rectangle(bounds.X + 90, bounds.Y + 45, bounds.Width - 110, 24),
+            new Color(180, 195, 195), .30f);
     }
 
     private static Rectangle GetManagementIdentityBounds(int index) =>

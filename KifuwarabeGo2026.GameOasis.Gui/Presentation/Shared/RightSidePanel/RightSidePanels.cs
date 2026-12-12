@@ -256,17 +256,16 @@ public sealed class RightSidePanelPlayerSelector
 
     public void DrawPlayerRow(KfwStationeryDrawingTools drawingContext, GoAppSession session, GoStone stone, Point mousePoint, int y)
     {
-        var renderer = drawingContext;
         var player = session.GetSelectedEntryProfile(stone);
         var label = stone == GoStone.Black ? "BLACK PLAYER" : "WHITE PLAYER";
-        Draw(drawingContext,
+        DrawEntryField(drawingContext,
             PlayerSelectorLayout.CreatePlayerSelector(y) with
             {
                 Label = label,
                 Value = player?.DisplayName ?? "SELECT PLAYER",
                 IsComputer = player is null ? null : player.Kind == EntryProfileKind.Computer,
             },
-            mousePoint);
+            mousePoint, stone == GoStone.Black);
 
         var isPonnuki = y is LocalMatchIntermissionRightSidePanel.BlackPlayerKindButtonY or LocalMatchIntermissionRightSidePanel.WhitePlayerKindButtonY;
         var handleBounds = LocalMatchScreen.Default.GetHandleBounds(stone, isPonnuki);
@@ -294,34 +293,26 @@ public sealed class RightSidePanelPlayerSelector
         }
     }
 
-    private void Draw(KfwStationeryDrawingTools drawingContext, PlayerSelector selector, Point mousePoint)
+    public void DrawEntryField(KfwStationeryDrawingTools drawingContext, PlayerSelector selector, Point mousePoint,
+        bool? black = null)
     {
-        var renderer = drawingContext;
-        if (selector.Bounds.X == 1144 && selector.Bounds.Width == 668)
-        {
-            var isBlack = selector.Label.StartsWith("BLACK", StringComparison.Ordinal);
-            drawingContext.DrawIconStone(new Vector2(selector.Bounds.X + 34, selector.Bounds.Center.Y), 13, isBlack);
-            if (selector.IsComputer is { } isComputer)
-                drawingContext.DrawPlayerRoleFaceIcon(new Vector2(selector.Bounds.X + 76, selector.Bounds.Center.Y), isComputer);
-            var fieldBounds = new Rectangle(RightSidePanelLayout.PrimaryValueX, selector.Bounds.Y + 6,
-                selector.Bounds.Right - RightSidePanelLayout.PrimaryValueX - 34, selector.Bounds.Height - 12);
-            var hovered = selector.Enabled && selector.Bounds.Contains(mousePoint);
-            var valueBounds = hovered
-                ? new Rectangle(fieldBounds.X, fieldBounds.Y, fieldBounds.Width - 122, fieldBounds.Height)
-                : fieldBounds;
-            drawingContext.DrawFittedText(selector.Value, valueBounds, Color.White, 0.42f);
-            Underline.Bounds = fieldBounds;
-            Underline.SetActionBadge(ActionBadgeComponent.Create("CHANGE", fieldBounds));
-            Underline.UpdatePointer(mousePoint);
-            Underline.Draw(drawingContext);
-            return;
-        }
+        if (black.HasValue)
+            drawingContext.DrawIconStone(new Vector2(selector.Bounds.X + 34, selector.Bounds.Center.Y), 13, black.Value);
+        else
+            drawingContext.DrawFittedText(selector.Label, selector.LabelBounds, UiLabel.TextColor, .38f);
 
-        drawingContext.DrawDataRowFrame(selector.Bounds);
-        drawingContext.DrawFittedText(selector.Label, selector.LabelBounds, new Color(158, 178, 178), 0.36f);
-        drawingContext.DrawFittedText(selector.Value, selector.ValueBounds, Color.White, 0.52f);
-        renderer.DrawButton(selector.BrowseButtonBounds, selector.ButtonLabel, false, mousePoint,
-            selector.Enabled, PlayerSelectorLayout.SelectButtonLabelScale);
+        if (selector.IsComputer is { } isComputer)
+            drawingContext.DrawPlayerRoleFaceIcon(new Vector2(selector.Bounds.X + 76, selector.Bounds.Center.Y), isComputer);
+        var valueX = selector.Bounds.X + (RightSidePanelLayout.PrimaryValueX - 1144);
+        var fieldBounds = new Rectangle(valueX, selector.Bounds.Y + 6,
+            selector.Bounds.Right - valueX - 34, selector.Bounds.Height - 12);
+        var hovered = selector.Enabled && selector.Bounds.Contains(mousePoint);
+        var valueBounds = hovered ? fieldBounds with { Width = fieldBounds.Width - 122 } : fieldBounds;
+        drawingContext.DrawDynamicText(selector.Value, valueBounds, Color.White, 0.42f);
+        Underline.Bounds = fieldBounds;
+        Underline.SetActionBadge(ActionBadgeComponent.Create("CHANGE", fieldBounds));
+        Underline.UpdatePointer(selector.Enabled ? mousePoint : new Point(-1, -1));
+        Underline.Draw(drawingContext);
     }
 }
 
