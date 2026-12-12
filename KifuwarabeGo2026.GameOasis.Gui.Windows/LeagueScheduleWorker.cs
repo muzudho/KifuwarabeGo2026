@@ -19,7 +19,7 @@ internal static class LeagueScheduleWorker
 
     internal static void EnsureStarted()
     {
-        if (!LeagueEventStore.Listed().Any(row => row.Status?.Phase != LeagueEventPhase.Error)) return;
+        if (!LeagueEventStore.Listed().Any(row => row.IsActive)) return;
         using (var probe = TryAcquireLease())
         {
             if (probe is null) return;
@@ -49,6 +49,7 @@ internal static class LeagueScheduleWorker
     {
         using var lease = TryAcquireLease();
         if (lease is null) return;
+        using var rotation = new SemaphoreSlim(1);
         var running = new Dictionary<Guid, (CancellationTokenSource Cancellation, Task Task)>();
         try
         {
@@ -69,9 +70,9 @@ internal static class LeagueScheduleWorker
                 foreach (var row in LeagueEventStore.Listed())
                 {
                     var id = row.Reservation.Id;
-                    if (running.ContainsKey(id) || row.Status?.Phase == LeagueEventPhase.Error) continue;
+                    if (running.ContainsKey(id) || !row.IsActive) continue;
                     var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    running.Add(id, (cancellation, RunLeagueAsync(row, cancellation.Token)));
+                    running.Add(id, (cancellation, RunLeagueAsync(row, rotation, cancellation.Token)));
                 }
                 await Task.Delay(500, token);
             }
@@ -88,10 +89,10 @@ internal static class LeagueScheduleWorker
         }
     }
 
-    private static async Task RunLeagueAsync(LeagueEventRow row, CancellationToken token)
+    private static async Task RunLeagueAsync(LeagueEventRow row, SemaphoreSlim rotation, CancellationToken token)
     {
         var id = row.Reservation.Id;
-        try { await LocalLeagueRun.RunAsync(id, token); }
+        try { await LocalLeagueRun.RunAsync(id, token, rotation: rotation); }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or Win32Exception or ArgumentException)
         {

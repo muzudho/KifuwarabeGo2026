@@ -55,7 +55,8 @@ internal sealed class LocalLeagueWindow : Game
         new("Chess", "チェス", EngineProtocolProbe.Uci, "白", "黒"),
     ];
     private const int DefaultInterval = 15;
-    private static readonly int[] Intervals = [1, 5, 10, 15, 20, 30, 45, 60];
+    private const int HourlyRotation = 0;
+    private static readonly int[] Intervals = [1, 5, 10, 15, 20, 30, 45, 60, HourlyRotation];
     private static readonly int[] Jitters = [0, 10, 30, 60, 120, 300];
     private const int PlayerPageSize = 5;
     private const int FixturePageSize = 7;
@@ -74,7 +75,8 @@ internal sealed class LocalLeagueWindow : Game
     private readonly List<Candidate> players = [];
     private readonly Dictionary<int, LeagueOutcome> outcomes = [];
     private readonly Button[] intervalChoices = Intervals.Select((minutes, index) =>
-        new Button(new Rectangle(1284, 357 + index * 46, 210, 46), $"{minutes} 分間隔", .41f)).ToArray();
+        new Button(new Rectangle(1284, 357 + index * 46, 210, 46),
+            minutes == HourlyRotation ? "毎時の15分枠" : $"{minutes} 分間隔", .41f)).ToArray();
 
     private readonly Button close = new(new(1524, 126, 220, 52), "CLOSE", .36f);
     private readonly Button create = new(new(176, 220, 280, 54), "リーグを作成する", .42f);
@@ -276,8 +278,10 @@ internal sealed class LocalLeagueWindow : Game
         load.IsEnabled = idle;
         save.IsEnabled = idle && provider is not null;
         foreach (var button in gameButtons) button.IsEnabled = idle;
-        pairing.IsEnabled = interval.IsEnabled = jitter.IsEnabled = idle;
-        interval.Label = $"{intervalMinutes} 分間隔 ▼";
+        pairing.IsEnabled = interval.IsEnabled = idle;
+        jitter.IsEnabled = idle && intervalMinutes != HourlyRotation;
+        interval.Label = intervalMinutes == HourlyRotation && provider is { } game
+            ? $"毎時 {LeagueHourRotation.StartMinute(game.Game.Key):00}分 ▼" : $"{intervalMinutes} 分間隔 ▼";
         jitter.Label = jitterSeconds == 0 ? "ジッターなし" : $"ジッター ±{jitterSeconds} 秒";
         pairing.Label = reverse ? "先後を入れ替えて各組２局" : "各組１局";
         add.IsEnabled = idle && players.Count < candidates.Length;
@@ -567,7 +571,8 @@ internal sealed class LocalLeagueWindow : Game
             var match = providers.FirstOrDefault(value => value.Game.Key == saved.Game);
             if (match is null) { status = "この設定の対局サービスを登録してください。"; picker = Picker.None; return; }
             reverse = saved.Reverse;
-            intervalMinutes = saved.IntervalMinutes is { } minutes && Intervals.Contains(minutes) ? minutes : DefaultInterval;
+            intervalMinutes = saved.RotatingHour ? HourlyRotation
+                : saved.IntervalMinutes is > 0 and var minutes && Intervals.Contains(minutes) ? minutes : DefaultInterval;
             jitterSeconds = Jitters.Contains(saved.JitterSeconds) && saved.JitterSeconds * 2 < intervalMinutes * 60
                 ? saved.JitterSeconds : 0;
             SelectGame(match);
@@ -589,7 +594,7 @@ internal sealed class LocalLeagueWindow : Game
         try
         {
             setupPath = setups.Save(setupPath, provider!.Game.Key, reverse, players.Select(player => player.Player.EntryId),
-                intervalMinutes, jitterSeconds);
+                intervalMinutes == HourlyRotation ? 60 : intervalMinutes, jitterSeconds, intervalMinutes == HourlyRotation);
             if (announce) status = $"設定を保存しました · {players.Count} 人";
             return true;
         }
@@ -610,9 +615,11 @@ internal sealed class LocalLeagueWindow : Game
         }
         if (!SaveSetup(announce: false)) return;
         var game = provider!;
-        var reservation = new LeagueReservation(LeagueReservation.Version, Guid.NewGuid(), game.Executable,
+        var rotatingHour = intervalMinutes == HourlyRotation;
+        var reservation = new LeagueReservation(rotatingHour ? LeagueReservation.RotatingVersion : LeagueReservation.Version, Guid.NewGuid(), game.Executable,
             game.Game.Key, game.Game.Name, players.Select(player => player.Player).ToArray(), reverse,
-            TimeSpan.FromMinutes(intervalMinutes), TimeSpan.FromSeconds(jitterSeconds), DateTimeOffset.UtcNow);
+            rotatingHour ? LeagueHourRotation.Interval : TimeSpan.FromMinutes(intervalMinutes),
+            TimeSpan.FromSeconds(jitterSeconds), DateTimeOffset.UtcNow, rotatingHour);
         try
         {
             LeagueEventStore.Save(reservation);
@@ -653,10 +660,12 @@ internal sealed class LocalLeagueWindow : Game
             status = state.Phase switch
             {
                 LeagueEventPhase.Error => state.Error ?? "対局に失敗しました。",
+                LeagueEventPhase.Finished => $"リーグ完了 · {state.Completed} 局",
                 LeagueEventPhase.Playing => $"対局中 {activeGame + 1} / {schedule.Length} · 完了 {state.Completed} 局",
                 LeagueEventPhase.Waiting => $"待機中 · 次回 {state.NextAt?.ToLocalTime():MM/dd HH:mm:ss} · 完了 {state.Completed} 局",
                 _ => $"予約済み · 完了 {state.Completed} 局",
             };
+            if (state.Phase == LeagueEventPhase.Finished) reservationId = null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {

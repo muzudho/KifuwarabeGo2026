@@ -12,22 +12,26 @@ using KifuwarabeGo2026.GameOasis.Application.Runtime;
 
 internal static class LocalLeagueRun
 {
-    internal static async Task RunAsync(Guid id, CancellationToken token, TimeProvider? clock = null)
+    internal static async Task RunAsync(Guid id, CancellationToken token, TimeProvider? clock = null, SemaphoreSlim? rotation = null)
     {
         clock ??= TimeProvider.System;
         var reservation = LeagueEventStore.Read(id);
         var state = LeagueEventStore.Status(id) ??
-            new LeagueEventStatus(reservation.CreatedAt + reservation.Interval, null, LeagueEventPhase.Queued, 0, 0, null, []);
+            new LeagueEventStatus(reservation.RotatingHour
+                ? LeagueHourRotation.NextSlot(reservation.GameKey, TimeZoneInfo.ConvertTime(reservation.CreatedAt, clock.LocalTimeZone))
+                : reservation.CreatedAt + reservation.Interval, null, LeagueEventPhase.Queued, 0, 0, null, []);
 
         while (true)
         {
             token.ThrowIfCancellationRequested();
             if (!LeagueEventStore.IsRequested(id)) return;
             var scheduledAt = state.Slot;
-            var due = state.Phase == LeagueEventPhase.Waiting && state.NextAt is { } savedDue
+            var due = reservation.RotatingHour ? scheduledAt : state.Phase == LeagueEventPhase.Waiting && state.NextAt is { } savedDue
                 ? savedDue : WithJitter(scheduledAt, reservation.Jitter, Random.Shared.NextDouble());
             var now = clock.GetUtcNow();
-            if (due < now && (state.Phase != LeagueEventPhase.Waiting || now - due >= reservation.Interval))
+            if (reservation.RotatingHour && due + LeagueHourRotation.Window <= now)
+                scheduledAt = due = LeagueHourRotation.NextSlot(reservation.GameKey, clock.GetLocalNow());
+            if (!reservation.RotatingHour && due < now && (state.Phase != LeagueEventPhase.Waiting || now - due >= reservation.Interval))
             {
                 scheduledAt = NextAfter(scheduledAt, now, reservation.Interval);
                 due = WithJitter(scheduledAt, reservation.Jitter, Random.Shared.NextDouble());
@@ -43,36 +47,51 @@ internal static class LocalLeagueRun
             token.ThrowIfCancellationRequested();
             if (!LeagueEventStore.IsRequested(id)) return;
 
-            // Read the saved reservation at dispatch, independently of any editor window.
-            reservation = LeagueEventStore.Read(id);
-            var schedule = LocalLeague.RoundRobin(reservation.Players, reservation.Reverse).ToArray();
-            var index = (int)(state.Completed % schedule.Length);
-            if (index == 0 || state.Archive is null)
+            var gate = reservation.RotatingHour ? rotation : null;
+            if (gate is not null)
             {
-                state = state with { Archive = CreateArchive(reservation.GameKey, clock.GetLocalNow()), Results = [] };
+                var remaining = due + LeagueHourRotation.Window - clock.GetUtcNow();
+                if (remaining <= TimeSpan.Zero || !await gate.WaitAsync(remaining, token)) continue;
             }
-
-            state = state with { Phase = LeagueEventPhase.Playing, NextAt = null, ActiveIndex = index };
-            LeagueEventStore.Update(id, state);
-            var path = LeagueEventStore.MatchPath(id);
-            var result = await PlayAsync(path, reservation.Executable, state.Archive!, schedule[index], index + 1, token);
-            state = state with { Results = [.. state.Results, new LeagueCompletedGame(index + 1, result)] };
-            if (result.Outcome is null)
-                state = state with { Phase = LeagueEventPhase.Error, Error = result.Error ?? "対局結果を取得できませんでした。" };
-            else
-                state = state with
-                {
-                    Completed = state.Completed + 1,
-                    Phase = LeagueEventPhase.Queued,
-                    Slot = NextAfter(scheduledAt, clock.GetUtcNow(), reservation.Interval),
-                    ActiveIndex = (index + 1) % schedule.Length,
-                };
-            LeagueEventStore.Update(id, state);
-            LocalLeague.Write(Path.Combine(state.Archive!, "league.json"), new
+            try
             {
-                schemaVersion = 1, game = reservation.GameKey, players = reservation.Players, schedule, completed = state.Results,
-            });
-            if (state.Phase == LeagueEventPhase.Error) return;
+                token.ThrowIfCancellationRequested();
+                if (!LeagueEventStore.IsRequested(id)) return;
+                if (reservation.RotatingHour && clock.GetUtcNow() >= due + LeagueHourRotation.Window) continue;
+
+                // Read the saved reservation at dispatch, independently of any editor window.
+                reservation = LeagueEventStore.Read(id);
+                var schedule = LocalLeague.RoundRobin(reservation.Players, reservation.Reverse).ToArray();
+                var index = (int)(state.Completed % schedule.Length);
+                if (index == 0 || state.Archive is null)
+                {
+                    state = state with { Archive = CreateArchive(reservation.GameKey, clock.GetLocalNow()), Results = [] };
+                }
+
+                state = state with { Phase = LeagueEventPhase.Playing, NextAt = null, ActiveIndex = index };
+                LeagueEventStore.Update(id, state);
+                var path = LeagueEventStore.MatchPath(id);
+                var result = await PlayAsync(path, reservation.Executable, state.Archive!, schedule[index], index + 1, token);
+                state = state with { Results = [.. state.Results, new LeagueCompletedGame(index + 1, result)] };
+                if (result.Outcome is null)
+                    state = state with { Phase = LeagueEventPhase.Error, Error = result.Error ?? "対局結果を取得できませんでした。" };
+                else
+                    state = state with
+                    {
+                        Completed = state.Completed + 1,
+                        Phase = reservation.RotatingHour && state.Completed + 1 == schedule.Length
+                            ? LeagueEventPhase.Finished : LeagueEventPhase.Queued,
+                        Slot = NextAfter(scheduledAt, clock.GetUtcNow(), reservation.Interval),
+                        ActiveIndex = (index + 1) % schedule.Length,
+                    };
+                LeagueEventStore.Update(id, state);
+                LocalLeague.Write(Path.Combine(state.Archive!, "league.json"), new
+                {
+                    schemaVersion = 1, game = reservation.GameKey, players = reservation.Players, schedule, completed = state.Results,
+                });
+                if (state.Phase is LeagueEventPhase.Error or LeagueEventPhase.Finished) return;
+            }
+            finally { gate?.Release(); }
         }
     }
 

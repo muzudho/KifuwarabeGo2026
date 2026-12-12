@@ -7,19 +7,19 @@ using System.Linq;
 using System.Text.Json;
 using global::GameOasis.Shared.LocalApplications;
 
-internal sealed record LocalLeagueSetup(int SchemaVersion, string Game, bool Reverse, string[] EntryIds, DateTimeOffset SavedAt, int? IntervalMinutes = null, int JitterSeconds = 0)
+internal sealed record LocalLeagueSetup(int SchemaVersion, string Game, bool Reverse, string[] EntryIds, DateTimeOffset SavedAt, int? IntervalMinutes = null, int JitterSeconds = 0, bool RotatingHour = false)
 {
     internal const int Version = 1;
 }
 
 internal sealed class LocalLeagueSetupStore(string directory)
 {
-    internal string Save(string? previousPath, string game, bool reverse, IEnumerable<string> entryIds, int intervalMinutes, int jitterSeconds)
+    internal string Save(string? previousPath, string game, bool reverse, IEnumerable<string> entryIds, int intervalMinutes, int jitterSeconds, bool rotatingHour = false)
     {
         Directory.CreateDirectory(directory);
         var now = DateTimeOffset.Now;
         var path = previousPath ?? Path.Combine(directory, now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
-        LocalLeague.Write(path, new LocalLeagueSetup(LocalLeagueSetup.Version, game, reverse, entryIds.ToArray(), now, intervalMinutes, jitterSeconds));
+        LocalLeague.Write(path, new LocalLeagueSetup(LocalLeagueSetup.Version, game, reverse, entryIds.ToArray(), now, intervalMinutes, jitterSeconds, rotatingHour));
         return path;
     }
 

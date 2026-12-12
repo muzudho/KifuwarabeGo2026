@@ -23,6 +23,12 @@ internal static class LocalLeagueScheduleChecks
         Check(LocalLeagueRun.WithJitter(origin, jitter, 0) == origin - jitter &&
             LocalLeagueRun.WithJitter(origin, jitter, .5) == origin &&
             LocalLeagueRun.WithJitter(origin, jitter, 1) == origin + jitter, "jitter stays inside its configured bounds");
+        var games = new[] { "Go", "Shogi", "Renju", "Chess" };
+        Check(games.Select(game => LeagueHourRotation.NextSlot(game, origin))
+                .SequenceEqual(Enumerable.Range(0, 4).Select(index => origin.AddMinutes(index * 15))),
+            "the hour rotation must allocate the four consecutive quarter-hour windows");
+        Check(LeagueHourRotation.NextSlot("Shogi", origin.AddMinutes(31)) == origin.AddMinutes(75),
+            "a missed window must advance to that game's slot in the next hour");
 
         var directory = Path.Combine(Path.GetTempPath(), "game-oasis-league-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -42,6 +48,9 @@ internal static class LocalLeagueScheduleChecks
             var shogi = go with { Id = Guid.NewGuid(), GameKey = "Shogi", Game = "Shogi", Interval = period };
             LeagueEventStore.Save(go);
             LeagueEventStore.Save(shogi);
+            var unsupported = go with { Id = Guid.NewGuid(), SchemaVersion = 99 };
+            LocalLeague.Write(Path.Combine(LeagueEventStore.DirectoryPath, $"{unsupported.Id:N}.reservation.json"), unsupported);
+            Check(LeagueEventStore.Listed().Length == 2, "an unsupported reservation must not hide other schedules or crash the monitor");
             using var shutdown = new CancellationTokenSource();
             var worker = LeagueScheduleWorker.RunAsync(shutdown.Token);
             try
@@ -89,7 +98,26 @@ internal static class LocalLeagueScheduleChecks
                 restartStop.Cancel();
                 await restart;
             }
-            Console.WriteLine("PASS: persisted schedules, one worker, recurring rounds, restart and independent stop.");
+
+            var participants = Enumerable.Range(1, 6).Select(index => Player(index.ToString())).ToArray();
+            Check(LocalLeague.RoundRobin(participants, true).Count() == 30, "six players with both sides produce thirty fixtures");
+            var rotating = go with
+            {
+                Id = Guid.NewGuid(), SchemaVersion = LeagueReservation.RotatingVersion, Players = participants,
+                Interval = LeagueHourRotation.Interval, CreatedAt = origin.AddHours(-1), RotatingHour = true,
+            };
+            LeagueEventStore.Save(rotating);
+            LeagueEventStore.Update(rotating.Id, new(origin, origin, LeagueEventPhase.Waiting, 29, 29, null, []));
+            using var rotation = new SemaphoreSlim(0, 1);
+            using var roundDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            var finalFixture = LocalLeagueRun.RunAsync(rotating.Id, roundDeadline.Token, new FixedClock(origin.AddMinutes(1)), rotation);
+            Check(!finalFixture.IsCompleted && LeagueEventStore.Status(rotating.Id)?.Phase == LeagueEventPhase.Waiting,
+                "a rotation fixture must wait while the shared match slot is occupied");
+            rotation.Release();
+            await finalFixture;
+            Check(LeagueEventStore.Status(rotating.Id) is { Phase: LeagueEventPhase.Finished, Completed: 30 } &&
+                  !LeagueEventStore.Listed().Single().IsActive, "the rotation must stop after completing one round");
+            Console.WriteLine("PASS: persisted schedules, recurring rounds, independent stop, and exclusive hourly rotation.");
         }
         finally
         {
@@ -110,5 +138,11 @@ internal static class LocalLeagueScheduleChecks
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 }

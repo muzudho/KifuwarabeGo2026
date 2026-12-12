@@ -115,7 +115,7 @@ internal sealed class EventScheduleWindow : Game
         draw.DrawRectangle(panel, 2, new Color(76, 107, 110));
         draw.DrawFittedText("イベントスケジュール", new(176, 122, 1050, 68), Color.White, .76f);
         close.Draw(mouse, draw);
-        draw.DrawFittedText($"ローカルリーグ · 稼働中 {rows.Count(row => row.Status?.Phase != LeagueEventPhase.Error)} 件", new(180, 213, 1200, 50), Accent, .48f);
+        draw.DrawFittedText($"ローカルリーグ · 稼働中 {rows.Count(row => row.IsActive)} 件", new(180, 213, 1200, 50), Accent, .48f);
 
         if (rows.Length == 0)
         {
@@ -170,20 +170,25 @@ internal sealed class EventScheduleWindow : Game
         draw.DrawDataRowFrame(new(180, y, 1520, 96));
         draw.DrawFittedText(item.Game, new(200, y + 8, 255, 38), Color.White, .5f);
         var variation = item.Jitter > TimeSpan.Zero ? $" · ジッター ±{item.Jitter.TotalSeconds:0} 秒" : "";
-        draw.DrawFittedText($"{item.Interval.TotalMinutes:0} 分間隔{variation}", new(460, y + 9, 560, 36), Muted, .43f);
+        var minute = item.RotatingHour ? LeagueHourRotation.StartMinute(item.GameKey) : 0;
+        var interval = item.RotatingHour ? $"毎時 {minute:00}–{minute + 15:00}分" : $"{item.Interval.TotalMinutes:0} 分間隔{variation}";
+        draw.DrawFittedText(interval, new(460, y + 9, 560, 36), Muted, .43f);
         var activity = state?.Phase switch
         {
             LeagueEventPhase.Playing => "対局中",
             LeagueEventPhase.Error => "エラー",
+            LeagueEventPhase.Finished => "リーグ完了",
             _ => "待機中",
         };
         draw.DrawFittedText(activity, new(1050, y + 8, 140, 38), Accent, .47f);
-        if (state?.Phase is not (LeagueEventPhase.Playing or LeagueEventPhase.Error))
+        if (state?.Phase is not (LeagueEventPhase.Playing or LeagueEventPhase.Error or LeagueEventPhase.Finished))
         {
-            var when = state?.NextAt ?? state?.Slot ?? item.CreatedAt + item.Interval;
+            var when = state?.NextAt ?? state?.Slot ?? (item.RotatingHour
+                ? LeagueHourRotation.NextSlot(item.GameKey, DateTimeOffset.Now) : item.CreatedAt + item.Interval);
             draw.DrawFittedText($"次回 {when.ToLocalTime():MM/dd HH:mm:ss}", new(1190, y + 9, 355, 36), Color.White, .41f);
         }
-        var fixture = LocalLeague.RoundRobin(item.Players, item.Reverse).ElementAtOrDefault(state?.ActiveIndex ?? 0);
+        var fixture = state?.Phase == LeagueEventPhase.Finished ? null :
+            LocalLeague.RoundRobin(item.Players, item.Reverse).ElementAtOrDefault(state?.ActiveIndex ?? 0);
         var detail = state?.Error ?? (fixture is null ? "" : $"{fixture.First.Name} — {fixture.Second.Name}");
         draw.DrawDynamicText(detail, new(200, y + 51, 815, 34), Color.White, .38f);
         draw.DrawFittedText($"完了 {state?.Completed ?? 0} 局", new(1050, y + 51, 475, 34), Muted, .38f);

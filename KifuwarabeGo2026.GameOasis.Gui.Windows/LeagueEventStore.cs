@@ -8,12 +8,13 @@ using System.Text.Json;
 using global::GameOasis.Shared.LocalApplications;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
 
-internal enum LeagueEventPhase { Queued, Waiting, Playing, Error }
+internal enum LeagueEventPhase { Queued, Waiting, Playing, Error, Finished }
 
 internal sealed record LeagueReservation(int SchemaVersion, Guid Id, string Executable, string GameKey, string Game,
-    LeaguePlayer[] Players, bool Reverse, TimeSpan Interval, TimeSpan Jitter, DateTimeOffset CreatedAt)
+    LeaguePlayer[] Players, bool Reverse, TimeSpan Interval, TimeSpan Jitter, DateTimeOffset CreatedAt, bool RotatingHour = false)
 {
     internal const int Version = 1;
+    internal const int RotatingVersion = 2;
 }
 
 internal sealed record LeagueCompletedGame(int Number, LeagueGameResult Result);
@@ -21,7 +22,10 @@ internal sealed record LeagueCompletedGame(int Number, LeagueGameResult Result);
 internal sealed record LeagueEventStatus(DateTimeOffset Slot, DateTimeOffset? NextAt, LeagueEventPhase Phase,
     long Completed, int ActiveIndex, string? Archive, LeagueCompletedGame[] Results, string? Error = null);
 
-internal sealed record LeagueEventRow(LeagueReservation Reservation, LeagueEventStatus? Status);
+internal sealed record LeagueEventRow(LeagueReservation Reservation, LeagueEventStatus? Status)
+{
+    internal bool IsActive => Status?.Phase is not (LeagueEventPhase.Error or LeagueEventPhase.Finished);
+}
 
 internal static class LeagueEventStore
 {
@@ -73,21 +77,23 @@ internal static class LeagueEventStore
             var name = Path.GetFileName(file);
             if (!Guid.TryParseExact(name[..^".reservation.json".Length], "N", out var id) || IsStopped(id)) continue;
             try { rows.Add(new(Read(id), Status(id))); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { }
         }
         return rows.OrderBy(row => row.Reservation.CreatedAt).ToArray();
     }
 
     private static void Validate(LeagueReservation reservation, Guid id)
     {
-        if (id == Guid.Empty || reservation.Id != id || reservation.SchemaVersion != LeagueReservation.Version ||
+        if (id == Guid.Empty || reservation.Id != id ||
+            reservation.SchemaVersion != (reservation.RotatingHour ? LeagueReservation.RotatingVersion : LeagueReservation.Version) ||
             reservation.GameKey is not ("Go" or "Shogi" or "Renju" or "Chess") ||
             string.IsNullOrWhiteSpace(reservation.Game) || !Path.IsPathFullyQualified(reservation.Executable) ||
             reservation.Players is not { Length: >= 2 } ||
             reservation.Players.Any(player => player is null || string.IsNullOrWhiteSpace(player.EntryId) || player.Options is null) ||
             reservation.Players.Select(player => player.EntryId).Distinct(StringComparer.Ordinal).Count() != reservation.Players.Length ||
             reservation.Interval <= TimeSpan.Zero || reservation.Interval > TimeSpan.FromHours(24) ||
-            reservation.Jitter < TimeSpan.Zero || reservation.Jitter >= reservation.Interval / 2)
+            reservation.Jitter < TimeSpan.Zero || reservation.Jitter >= reservation.Interval / 2 ||
+            reservation.RotatingHour && (reservation.Interval != TimeSpan.FromHours(1) || reservation.Jitter != TimeSpan.Zero))
             throw new InvalidDataException("ローカルリーグの予約ファイルが不正です。");
     }
 }
