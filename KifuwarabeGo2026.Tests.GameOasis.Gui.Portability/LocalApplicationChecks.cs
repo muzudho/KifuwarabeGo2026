@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Diagnostics;
 using System.Text.Json;
 using global::GameOasis.Shared.LocalApplications;
+using global::GameOasis.Shared.GameRecords;
 using KifuwarabeGo2026.LobbyGui.Application;
 using KifuwarabeGo2026.LobbyGui.MonoGame;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.Title;
@@ -30,6 +31,7 @@ internal static class LocalApplicationChecks
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(reportingDefinition, LocalApplicationRequest.Json));
             Require(LocalApplicationManifest.Read(manifestPath).GameRecordDirectory == "棋譜 Files",
                 "game record folder can be reported through the existing manifest schema");
+            VerifyRecordFolderReport(manifestPath, directory, definition);
             var request=new LocalApplicationRequest(1,Guid.NewGuid().ToString("N"),[new("engine","Maple","C:/engines/maple.exe","--a \"two words\"","C:/engines",["USI"])],[new("entry","Maple entry","engine",new System.Collections.Generic.Dictionary<string,string>{{"Threads","3"}})]);
             var path=Path.Combine(directory,"launch with spaces.local.json");var json=JsonSerializer.Serialize(request,LocalApplicationRequest.Json);File.WriteAllText(path,json);
             Require(!json.Contains("password",StringComparison.OrdinalIgnoreCase)&&!json.Contains("identity",StringComparison.OrdinalIgnoreCase)&&!json.Contains("login",StringComparison.OrdinalIgnoreCase),"launch contract has no remote credentials");
@@ -52,6 +54,36 @@ internal static class LocalApplicationChecks
         }
         finally{if(File.Exists(manifestPath))File.Delete(manifestPath);Directory.Delete(directory,true);}
     }
+
+    private static void VerifyRecordFolderReport(string manifestPath, string dataRoot, LocalApplicationManifest definition)
+    {
+        var source = new GameRecordFolderSource("records.json", "lobbyData");
+        File.WriteAllText(manifestPath, JsonSerializer.Serialize(
+            definition with { GameRecordFolders = source }, LocalApplicationRequest.Json));
+        var configuredSource = LocalApplicationManifest.Read(manifestPath).GameRecordFolders!;
+        var reportPath = Path.Combine(dataRoot, "records.json");
+        void WriteReport(params GameRecordFolder[] folders) =>
+            File.WriteAllText(reportPath, JsonSerializer.Serialize(
+                new GameRecordFolderDocument(1, folders), LocalApplicationRequest.Json));
+
+        WriteReport(new("default", "Local", "matches"), new("league", "League", Path.Combine(dataRoot, "rounds")));
+        var folders = configuredSource.Read(manifestPath, dataRoot);
+        Require(folders.Count == 2 && folders[0].Directory == Path.Combine(dataRoot, "matches") &&
+            folders[1].Directory == Path.Combine(dataRoot, "rounds"), "multiple relative and absolute folders are reported");
+
+        WriteReport(new GameRecordFolder("default", "Local", "new location"));
+        Require(configuredSource.Read(manifestPath, dataRoot).Single().Directory == Path.Combine(dataRoot, "new location"),
+            "reopening the list reads the latest report");
+
+        WriteReport(new("same", "Local", "one"), new("same", "League", "two"));
+        foreach (var invalid in new[] { configuredSource, configuredSource with { File = "../outside.json" } })
+        {
+            try { invalid.Read(manifestPath, dataRoot); }
+            catch (InvalidDataException) { continue; }
+            throw new Exception("Invalid record-folder reports and escaping report paths must be rejected.");
+        }
+    }
+
     public static int Fixture(string path)
     {var request=LocalApplicationRequest.Read(path);File.WriteAllText(path+".ack",request.RequestId);return 0;}
     private static void Require(bool value,string message){if(!value)throw new Exception(message);}

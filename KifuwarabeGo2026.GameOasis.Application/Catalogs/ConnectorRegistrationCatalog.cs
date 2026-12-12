@@ -1,5 +1,7 @@
 namespace KifuwarabeGo2026.GameOasis.Application.Catalogs;
 
+using global::GameOasis.Shared.GameRecords;
+
 public sealed record ConnectorUpdateSource(string Repository, string TagPrefix, string PackageName);
 
 public sealed record ConnectorRegistration(string Id, string DisplayName, string Protocol)
@@ -9,6 +11,8 @@ public sealed record ConnectorRegistration(string Id, string DisplayName, string
     public string ExecutablePath { get; init; } = "";
     public string ManifestPath { get; init; } = "";
     public ConnectorUpdateSource? UpdateSource { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GameRecordFolderSource? GameRecordFolders { get; init; }
 }
 
 public interface IConnectorRegistrationStore

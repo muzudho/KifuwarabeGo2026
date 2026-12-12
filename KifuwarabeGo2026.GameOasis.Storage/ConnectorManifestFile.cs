@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using KifuwarabeGo2026.GameOasis.Application.Catalogs;
+using global::GameOasis.Shared.GameRecords;
 
 /// <summary>Reads package metadata without executing the selected program.</summary>
 public static class ConnectorManifestFile
@@ -34,9 +35,10 @@ public static class ConnectorManifestFile
         return new(data.Id, data.DisplayName, data.Protocol!)
         {
             Version = data.Version, Transport = data.Transport!, ExecutablePath = executable,
-            ManifestPath = manifest, UpdateSource = data.UpdateSource
+            ManifestPath = manifest, UpdateSource = data.UpdateSource, GameRecordFolders = data.GameRecordFolders,
         };
     }
     private sealed record Manifest(int SchemaVersion, string Id, string DisplayName, string Version,
-        string Executable, string Protocol, string Transport, ConnectorUpdateSource? UpdateSource);
+        string Executable, string Protocol, string Transport, ConnectorUpdateSource? UpdateSource,
+        GameRecordFolderSource? GameRecordFolders);
 }

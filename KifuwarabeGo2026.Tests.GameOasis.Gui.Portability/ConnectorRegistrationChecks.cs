@@ -50,6 +50,7 @@ internal static class ConnectorRegistrationChecks
                 protocol = "CGOS", transport = "game-oasis.cgos-stdio.v1" };
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(metadata));
             var external = ConnectorManifestFile.LoadForExecutable(executable);
+            Check(external.GameRecordFolders is null, "Legacy connector manifest does not publish record folders");
             catalog.Register(external);
             catalog.Register(external);
             catalog = new ConnectorRegistrationCatalog(store);
@@ -63,9 +64,15 @@ internal static class ConnectorRegistrationChecks
             catch (InvalidDataException) { }
             var moduleMetadata = new { schemaVersion = 1, id = "io.github.gameoasis.connectors.fixture",
                 displayName = "Fixture Connector", version = "1.0.0", executable = "Connector.exe",
-                protocol = "FIXTURE", transport = "game-oasis.fixture-stdio.v1" };
+                protocol = "FIXTURE", transport = "game-oasis.fixture-stdio.v1",
+                gameRecordFolders = new { file = "records.json" } };
             File.WriteAllText(manifestPath, JsonSerializer.Serialize(moduleMetadata));
-            catalog.Register(ConnectorManifestFile.LoadForExecutable(executable));
+            var module = ConnectorManifestFile.LoadForExecutable(executable);
+            File.WriteAllText(Path.Combine(directory, "records.json"),
+                """{"schemaVersion":1,"folders":[{"id":"default","label":"Local","directory":"matches"}]}""");
+            Check(module.GameRecordFolders?.Read(module.ManifestPath, directory).Single().Directory == Path.Combine(directory, "matches"),
+                "Connector can publish a record folder through an adjacent JSON file");
+            catalog.Register(module);
             catalog = new ConnectorRegistrationCatalog(store);
             Check(catalog.Registrations.FirstOrDefault(item=>item.Protocol=="FIXTURE")?.ExecutablePath == executable && catalog.Registrations.Count == 2,
                 "External manifest registers alongside CGOS and persists");

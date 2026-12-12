@@ -9,9 +9,11 @@ using KifuwarabeGo2026.GameOasis.Application.Runtime;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
 using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
 using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.ApplicationSettings;
+using KifuwarabeGo2026.GameOasis.Storage;
 using Microsoft.Xna.Framework;
 using StationeryUI.Platform;
 using global::GameOasis.Shared.LocalApplications;
+using global::GameOasis.Shared.GameRecords;
 
 public partial class Game1
 {
@@ -41,7 +43,7 @@ public partial class Game1
         }
     }
 
-    private static IReadOnlyList<PlayRoomRecordFolderRow> LoadRecordFolderRows()
+    private IReadOnlyList<PlayRoomRecordFolderRow> LoadRecordFolderRows()
     {
         var commonSgf = ApplicationSettings.Current.SgfSaveDirectory;
         var rows = new List<PlayRoomRecordFolderRow>
@@ -58,7 +60,16 @@ public partial class Game1
                 try
                 {
                     var manifest = LocalApplicationManifest.Read(app.ManifestPath);
-                    if (manifest.Id != app.Id || manifest.GameRecordDirectory is not { } reported)
+                    if (manifest.Id != app.Id)
+                        continue;
+
+                    if (manifest.GameRecordFolders is { } source)
+                    {
+                        AddReportedFolders(rows, "local-app", app.Id, app.Title, source, app.ManifestPath);
+                        continue;
+                    }
+
+                    if (manifest.GameRecordDirectory is not { } reported)
                         continue;
 
                     var folder = string.IsNullOrWhiteSpace(reported)
@@ -77,7 +88,39 @@ public partial class Game1
             ApplicationErrorLog.Write("RECORD FOLDERS", "Could not list registered local applications.", error);
         }
 
+        foreach (var connector in _lobbyGuiController.Connectors?.Registrations ?? [])
+        {
+            if (string.IsNullOrEmpty(connector.ManifestPath))
+                continue;
+
+            try
+            {
+                var manifest = ConnectorManifestFile.LoadForExecutable(connector.ExecutablePath);
+                if (manifest.Id == connector.Id && manifest.Protocol == connector.Protocol &&
+                    manifest.Transport == connector.Transport && manifest.GameRecordFolders is { } source)
+                {
+                    AddReportedFolders(rows, "connector", connector.Id, manifest.DisplayName, source, manifest.ManifestPath);
+                }
+            }
+            catch (Exception error) when (IsRecordFolderSettingsError(error))
+            {
+                GuiOperationLog.App("Could not read connector record folders", connector.Id);
+            }
+        }
+
         return rows;
+    }
+
+    private static void AddReportedFolders(List<PlayRoomRecordFolderRow> rows,
+        string kind, string registrationId, string name, GameRecordFolderSource source, string manifestPath)
+    {
+        foreach (var folder in source.Read(manifestPath, LobbyDataDirectory.Root))
+        {
+            var id = kind == "local-app" && folder.Id == "default"
+                ? "local-app:" + registrationId // Keep any existing lobby preference for this app's main folder.
+                : $"{kind}-record-folder:{Uri.EscapeDataString(registrationId)}:{folder.Id}";
+            rows.Add(new(id, $"{name} ／ {folder.Label}", folder.Directory));
+        }
     }
 
     private void HandleRecordFoldersClick(Point point)
@@ -210,5 +253,5 @@ public partial class Game1
     }
 
     private static bool IsRecordFolderSettingsError(Exception error) =>
-        error is IOException or UnauthorizedAccessException or ArgumentException or FormatException or JsonException or NotSupportedException;
+        error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or FormatException or JsonException or NotSupportedException;
 }

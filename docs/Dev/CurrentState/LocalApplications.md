@@ -21,7 +21,34 @@ JSON は LocalApplications/Sessions/<ロビーID>/<要求ID>.local.json に置�
 
 ## 棋譜保存場所一覧
 
-棋譜を保存する外部プレイルームは、ロビーの［設定］から開く［棋譜保存場所一覧］に、`local-app.json` の任意項目 `gameRecordDirectory` で保存場所を通知できる。絶対パスとマニフェスト基準の相対パスに対応する。固定の場所がない場合は空文字列を指定し、通知しない場合は項目を省略する。ロビーは一覧を開くときに定義を読み直す。
+外部プレイルームは、`local-app.json` または `connector.json` に任意の `gameRecordFolders` を追加すると、［設定］の［棋譜保存場所一覧］に保存場所を表示できる。
+
+```json
+{
+  "gameRecordFolders": {
+    "relativeTo": "lobbyData",
+    "file": "ExamplePlayRoom/record-folders.json"
+  }
+}
+```
+
+`relativeTo` はロビーのデータルートを指す `lobbyData` と、マニフェストのフォルダーを指す `manifest`（省略時）の２種類。 `file` はその配下の相対 JSON パスとする。公開用 JSON は次の形式で、プレイルームが設定を確定したときに書き出す。
+
+```json
+{
+  "schemaVersion": 1,
+  "folders": [
+    { "id": "default", "label": "ローカル対局", "directory": "D:/Kifu/Example/Local" },
+    { "id": "league", "label": "自己対局リーグ", "directory": "D:/Kifu/Example/League" }
+  ]
+}
+```
+
+同じ保存場所の用途には同じ `id` を使う。 `directory` は絶対パス、または公開用 JSON のフォルダーを基準にした相対パス。公開用 JSON は保存場所だけを含め、一時ファイルからの置換で更新する。ロビーは一覧を開くたびに登録済みの定義と公開ファイルを読み直す。コマンドの実行やプレイルームの起動は不要。
+
+`local-app.json` の従来項目 `gameRecordDirectory` も単一の固定パスとして使える。両方が指定されている場合、公開用 JSON を優先する。同じアプリが従来の保存場所を `default` として公開すると、ロビー側の登録済み保存候補を引き継ぐ。
+
+公開用 JSON のバージョンは起動要求と独立している。読み手は未知の項目を読み飛ばし、未対応の `schemaVersion` の公開ファイルは一覧から外す。保存先の指定を将来追加する場合は、対応を表明したプレイルームへの起動要求と、実際に使う保存先の応答を別途定義する。
 
 ロビー側の保存候補は `LobbyDataDirectory.Root/play-room-record-folders.local.json` にプレイルーム ID ごとに保存する。保存経路への適用は今後の対応とする。既存の共通 SGF フォルダーは一覧上部から変更できる。
 

@@ -1,6 +1,7 @@
 namespace GameOasis.Shared.LocalApplications;
 using System.Diagnostics;
 using System.Text.Json;
+using GameOasis.Shared.GameRecords;
 
 public sealed record LocalApplicationEngine(string Id,string Name,string Executable,string Arguments,string? WorkingDirectory,IReadOnlyList<string> ConfirmedProtocols);
 public sealed record LocalApplicationEntry(string Id,string Name,string EngineId,IReadOnlyDictionary<string,string> Options);
@@ -21,6 +22,9 @@ public sealed record LocalApplicationManifest(int SchemaVersion,string Id,string
     // Omitted for apps that do not advertise records. An empty value declares saving without a fixed folder.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? GameRecordDirectory { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GameRecordFolderSource? GameRecordFolders { get; init; }
 
     public static LocalApplicationManifest Read(string path)
     {
