@@ -7,10 +7,46 @@ using System.Runtime.Versioning;
 public static class WindowsLobbyShortcut
 {
     public const string Arguments = "--launch-lobby";
+    public const string FileName = "Game Oasis.lnk";
+    public const string Description = "Game Oasis — ロビーを起動";
+    private const string LegacyFileName = "きふわらべの碁２０２６.lnk";
 
     public static bool IsInstaller(string target) =>
         string.Equals(Path.GetFileName(target), "KifuwarabeGo2026.Installer.exe", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(Path.GetFileName(target), "KifuwarabeGo2026.Launcher.exe", StringComparison.OrdinalIgnoreCase);
+
+    public static string CreateDesktopShortcut(string desktopDirectory, string executable)
+    {
+        var path = Path.GetFullPath(Path.Combine(desktopDirectory, FileName));
+        executable = Path.GetFullPath(executable);
+        Create(path, executable);
+
+        var legacy = Path.Combine(Path.GetDirectoryName(path)!, LegacyFileName);
+        if (File.Exists(legacy))
+        {
+            try
+            {
+                var type = Type.GetTypeFromProgID("WScript.Shell");
+                if (type is null) return path;
+                dynamic shell = Activator.CreateInstance(type)!;
+                try
+                {
+                    dynamic old = shell.CreateShortcut(legacy);
+                    bool owned;
+                    try { owned = MatchesLobbyShortcut((string)old.TargetPath, (string)old.Arguments, executable); }
+                    finally { Marshal.FinalReleaseComObject(old); }
+                    if (owned) File.Delete(legacy);
+                }
+                finally { Marshal.FinalReleaseComObject(shell); }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or COMException)
+            {
+                // The new shortcut has already been verified. A locked legacy link can stay in place.
+            }
+        }
+
+        return path;
+    }
 
     public static void Create(string path, string executable)
     {
@@ -31,9 +67,7 @@ public static class WindowsLobbyShortcut
                 try
                 {
                     // A matching display name is not proof that this is our shortcut.
-                    if (!IsInstaller((string)old.TargetPath) ||
-                        !string.Equals(Path.GetFullPath((string)old.TargetPath), executable, StringComparison.OrdinalIgnoreCase) ||
-                        !string.Equals(((string)old.Arguments).Trim(), Arguments, StringComparison.Ordinal))
+                    if (!MatchesLobbyShortcut((string)old.TargetPath, (string)old.Arguments, executable))
                         throw new IOException("A different shortcut already exists. Rename it or choose a different location.");
                 }
                 finally { Marshal.FinalReleaseComObject(old); }
@@ -45,7 +79,7 @@ public static class WindowsLobbyShortcut
                 link.TargetPath = executable;
                 link.Arguments = Arguments;
                 link.WorkingDirectory = Path.GetDirectoryName(executable)!;
-                link.Description = "きふわらべの碁２０２６ — ロビーを起動";
+                link.Description = Description;
                 link.IconLocation = executable + ",0";
                 link.Save();
             }
@@ -66,4 +100,9 @@ public static class WindowsLobbyShortcut
             if (File.Exists(temporary)) File.Delete(temporary);
         }
     }
+
+    private static bool MatchesLobbyShortcut(string target, string arguments, string executable) =>
+        IsInstaller(target) &&
+        string.Equals(Path.GetFullPath(target), executable, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(arguments.Trim(), Arguments, StringComparison.Ordinal);
 }

@@ -3,6 +3,7 @@ namespace StationeryUI.MonoGame;
 using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using StationeryUI.Platform;
 using StationeryUI.MonoGame.Controls.SectionLabel;
 using StationeryUI.MonoGame.Controls.StickyNote;
@@ -22,6 +23,22 @@ public sealed class KfwStationeryDrawingTools : StationeryDrawingTools
         _getStickyNoteScreen=getStickyNoteScreen ?? (()=>StickyNoteScreenId.Unknown);
     }
     public void DrawStone(Vector2 center, float radius, bool black) => _drawStone(center, radius, black);
+
+    public Texture2D? GameOasisLogo { get; init; }
+
+    public void DrawGameOasisLogo(Rectangle bounds)
+    {
+        if (GameOasisLogo is not { } texture)
+        {
+            DrawFittedText("Game Oasis", bounds, new Color(247, 235, 209), 0.64f);
+            return;
+        }
+
+        var scale = Math.Min(bounds.Width / (float)texture.Width, bounds.Height / (float)texture.Height);
+        var width = (int)Math.Round(texture.Width * scale);
+        var height = (int)Math.Round(texture.Height * scale);
+        _canvas.DrawTexture(texture, new Rectangle(bounds.X, bounds.Y + (bounds.Height - height) / 2, width, height), Color.White);
+    }
 
     public void DrawIconStone(Vector2 center, float radius, bool black)
     {

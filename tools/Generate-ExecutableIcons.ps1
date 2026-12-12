@@ -44,24 +44,6 @@ function Write-Ico([string]$Path, [scriptblock]$Draw) {
     }
 }
 
-$guiDraw = {
-    param($g, $s)
-    $m = $s * 0.08
-    $board = [System.Drawing.RectangleF]::new($m, $m, $s - 2 * $m, $s - 2 * $m)
-    $g.FillRectangle([System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 210, 140, 45)), $board)
-    $g.DrawRectangle([System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(255, 73, 43, 18), [Math]::Max(1, $s * 0.055)), $board.X, $board.Y, $board.Width, $board.Height)
-    $pen = [System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(220, 70, 42, 18), [Math]::Max(1, $s * 0.025))
-    foreach ($i in 1..3) {
-        $p = $m + ($board.Width * $i / 4)
-        $g.DrawLine($pen, $p, $m + $board.Height * 0.12, $p, $m + $board.Height * 0.88)
-        $g.DrawLine($pen, $m + $board.Width * 0.12, $p, $m + $board.Width * 0.88, $p)
-    }
-    $r = $s * 0.18
-    $g.FillEllipse([System.Drawing.Brushes]::Black, $s * 0.26 - $r / 2, $s * 0.26 - $r / 2, $r, $r)
-    $g.FillEllipse([System.Drawing.Brushes]::White, $s * 0.74 - $r / 2, $s * 0.74 - $r / 2, $r, $r)
-    $g.DrawEllipse([System.Drawing.Pen]::new([System.Drawing.Color]::FromArgb(255, 45, 45, 45), [Math]::Max(1, $s * 0.018)), $s * 0.74 - $r / 2, $s * 0.74 - $r / 2, $r, $r)
-}
-
 $engineDraw = {
     param($g, $s)
     $dark = [System.Drawing.Color]::FromArgb(255, 31, 45, 61)
@@ -79,5 +61,6 @@ $engineDraw = {
     foreach ($x in @(0.40, 0.50, 0.60)) { $g.DrawLine($mouthPen, $s * $x, $s * 0.62, $s * $x, $s * 0.74) }
 }
 
-Write-Ico (Join-Path $RepositoryRoot 'KifuwarabeGo2026\GuiIcon.ico') $guiDraw
+$brandIcon = Join-Path $RepositoryRoot 'docs\Design\GameOasis-Hotel\Game-Oasis.ico'
+Copy-Item -LiteralPath $brandIcon -Destination (Join-Path $RepositoryRoot 'KifuwarabeGo2026.GameOasis.Gui\GuiIcon.ico') -Force
 Write-Ico (Join-Path $RepositoryRoot 'KifuwarabeGo2026.Reference.PlayerEngine.Go.Gtp.Host\EngineIcon.ico') $engineDraw

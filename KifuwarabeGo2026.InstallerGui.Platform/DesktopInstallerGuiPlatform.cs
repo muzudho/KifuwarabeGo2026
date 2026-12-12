@@ -11,8 +11,8 @@ public sealed class DesktopInstallerGuiPlatform : IInstallerGuiPlatform
     {
         if (!OperatingSystem.IsWindows()) return "Desktop shortcut creation is supported on Windows only.";
         var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Installer path is unavailable.");
-        var shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "きふわらべの碁２０２６.lnk");
-        WindowsLobbyShortcut.Create(shortcut, executable);
+        var shortcut = WindowsLobbyShortcut.CreateDesktopShortcut(
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), executable);
         return "LOBBY SHORTCUT CREATED: " + shortcut;
     }
 

@@ -38,8 +38,7 @@ public sealed class TitleScreenShellRenderer
         drawingContext.FillRectangle(panel, new Color(21, 25, 32, 242));
         drawingContext.DrawRectangle(panel, 2, new Color(82, 111, 114));
 
-        titleScreen.Headline.Position = new Vector2(panel.X + 58, panel.Y + 58);
-        titleScreen.Headline.Draw(drawingContext);
+        drawingContext.DrawGameOasisLogo(new Rectangle(panel.X + 54, panel.Y + 50, 600, 98));
         drawingContext.DrawText(GetDisplayVersion(),
             new Vector2(panel.X + 790, panel.Y + 91), new Color(99, 223, 185), 0.38f);
         drawingContext.DrawLine(new Vector2(panel.X + 790, panel.Y + 126),

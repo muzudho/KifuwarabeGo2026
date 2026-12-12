@@ -90,8 +90,8 @@ public sealed class InstallerScreen : IDisposable
         var mouse = _draw.ToVirtualPoint(Mouse.GetState().Position);
         _draw.Begin();
         _draw.DrawBackground();
-        _draw.DrawText("Game Oasis", new Vector2(120, 92), new Color(244, 238, 218), 0.92f);
-        _draw.DrawText("INSTALLER", new Vector2(124, 158), new Color(99, 223, 185), 0.38f);
+        _draw.DrawText("INSTALLER", new Vector2(120, 102), new Color(244, 238, 218), 0.74f);
+        _draw.DrawGameOasisLogo(new Rectangle(1380, 80, 450, 72));
         if (_settingsPage) DrawSettings(mouse); else if (_versionsPage) DrawVersions(mouse); else DrawMain(mouse);
         DrawStatus();
         if (_confirming) DrawConfirmation(mouse);

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Game Oasis">
+  <rect x="4" y="4" width="120" height="120" rx="23" fill="#0B2822"/>
+  <g fill="#79E3B7" transform="translate(15 47)">
+  <path d="M24 21C30 7 39 3 50 3C61 3 70 7 76 21C68 10 61.5 7.8 50 7.8C38.5 7.8 32 10 24 21Z"/>
+  <path d="M2 27C20 25 36 23.7 50 23.7C64 23.7 80 25 98 27C76 27.8 58.5 27 50 30.5C41.5 27 24 27.8 2 27Z"/>
+  </g>
+</svg>

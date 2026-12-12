@@ -61,7 +61,10 @@ internal sealed class InstallerGame : Game
     {
         _canvas = new ScreenCanvas(GraphicsDevice, Content);
         _stationery = new KfwStationeryDrawingTools(_canvas, new ApproximateTextRasterizer(),
-            (center, radius, black) => _canvas.DrawCircle(center, radius, black ? new Color(20, 24, 28) : new Color(235, 235, 228)));
+            (center, radius, black) => _canvas.DrawCircle(center, radius, black ? new Color(20, 24, 28) : new Color(235, 235, 228)))
+        {
+            GameOasisLogo = Content.Load<Texture2D>("Brand/GameOasisLogo"),
+        };
         _screen = new InstallerScreen(_stationery, _platform, _engine, Exit);
         if (_startupMessage is not null) _screen.ShowStatus(_startupMessage);
         _screenshotShutterSound = ScreenshotShutterSound.Create();

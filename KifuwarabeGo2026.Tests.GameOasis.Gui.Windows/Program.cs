@@ -296,6 +296,24 @@ internal static class Program
             service.RewriteInstallerTarget(legacyShortcut, legacyTarget, newTarget);
             Require(service.ReadArguments(legacyShortcut) == "--launch-lobby", "Old standard desktop entry migrates to lobby mode.");
             Require(string.Equals(service.ReadTarget(legacyShortcut), newTarget, StringComparison.OrdinalIgnoreCase), "Old executable name migrates to Installer.");
+
+            var oldJapaneseShortcut = Path.Combine(temporaryRoot, "きふわらべの碁２０２６.lnk");
+            service.CreateOrReplaceInstallerShortcut(oldJapaneseShortcut, newTarget);
+            var brandedShortcut = KifuwarabeGo2026.InstallerEngine.Platform.WindowsLobbyShortcut.CreateDesktopShortcut(temporaryRoot, newTarget);
+            Require(Path.GetFileName(brandedShortcut) == "Game Oasis.lnk" && !File.Exists(oldJapaneseShortcut),
+                "Creating the Game Oasis shortcut replaces the matching Japanese legacy shortcut.");
+            shortcut = shell.CreateShortcut(brandedShortcut);
+            Require((string)shortcut.Description == KifuwarabeGo2026.InstallerEngine.Platform.WindowsLobbyShortcut.Description &&
+                string.Equals((string)shortcut.IconLocation, newTarget + ",0", StringComparison.OrdinalIgnoreCase),
+                "The branded shortcut uses the new description and the installer EXE icon.");
+            ReleaseCom(shortcut);
+            shortcut = null;
+
+            service.CreateOrReplaceInstallerShortcut(oldJapaneseShortcut, oldTarget);
+            KifuwarabeGo2026.InstallerEngine.Platform.WindowsLobbyShortcut.CreateDesktopShortcut(temporaryRoot, newTarget);
+            Require(File.Exists(oldJapaneseShortcut) &&
+                string.Equals(service.ReadTarget(oldJapaneseShortcut), oldTarget, StringComparison.OrdinalIgnoreCase),
+                "A Japanese-named shortcut to a different installation is kept.");
         }
         finally
         {

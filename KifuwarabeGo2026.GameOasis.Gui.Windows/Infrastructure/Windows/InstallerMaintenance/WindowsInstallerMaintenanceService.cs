@@ -1,8 +1,8 @@
 namespace KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Windows;
 
 using KifuwarabeGo2026.GameOasis.Gui.Application.InstallerMaintenance;
+using KifuwarabeGo2026.InstallerEngine.Platform;
 using System;
-using System.IO;
 using System.Windows.Forms;
 
 public sealed class WindowsInstallerMaintenanceService : IInstallerMaintenanceService
@@ -51,10 +51,9 @@ public sealed class WindowsInstallerMaintenanceService : IInstallerMaintenanceSe
         {
             try
             {
-                var shortcutPath = Path.Combine(
+                var shortcutPath = WindowsLobbyShortcut.CreateDesktopShortcut(
                     Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                    "きふわらべの碁２０２６.lnk");
-                new WindowsShellLinkService().CreateOrReplaceInstallerShortcut(shortcutPath, result.ExecutablePath);
+                    result.ExecutablePath);
                 MessageBox.Show(
                     $"デスクトップにショートカットを作りました。\n\n{shortcutPath}",
                     "ショートカット作成完了",

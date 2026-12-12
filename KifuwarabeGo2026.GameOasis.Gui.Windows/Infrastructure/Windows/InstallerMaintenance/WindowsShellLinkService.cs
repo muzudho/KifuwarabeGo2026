@@ -73,7 +73,7 @@ internal sealed class WindowsShellLinkService
                 replacement = CreateShortcut(temporary);
                 replacement.TargetPath = newTarget;
                 replacement.Arguments = arguments;
-                replacement.Description = migrateToLobby ? "きふわらべの碁２０２６ — ロビーを起動" : description;
+                replacement.Description = migrateToLobby ? WindowsLobbyShortcut.Description : description;
                 replacement.Hotkey = hotkey;
                 replacement.WindowStyle = windowStyle;
                 replacement.WorkingDirectory = ShouldFollowInstaller(workingDirectory, currentTarget)

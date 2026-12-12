@@ -47,7 +47,10 @@ internal static class GoPresentationFactory
             graphicsDevice);
 
         var stationery = new KfwStationeryDrawingTools(canvas, textRasterizer, boardRenderer.DrawStone,
-            () => HeadUpDisplayComponent.Default.StickyNoteScreen);
+            () => HeadUpDisplayComponent.Default.StickyNoteScreen)
+        {
+            GameOasisLogo = content.Load<Texture2D>("Brand/GameOasisLogo"),
+        };
         var moveCommentPanelRenderer = new MoveCommentPanelRenderer(
             graphicsDevice, canvas.SpriteBatch, textRasterizer, stationery);
         var moveTrendChartRenderer = new MoveTrendChartRenderer(moveCommentPanelRenderer);
