@@ -2,6 +2,8 @@ namespace KifuwarabeGo2026.GameOasis.Gui;
 
 using System;
 using System.IO;
+using System.Linq;
+using global::GameOasis.Shared.LocalApplications;
 using global::StationeryUI.MonoGame;
 using global::StationeryUI.MonoGame.Controls.Button;
 using global::StationeryUI.Windows;
@@ -22,7 +24,7 @@ internal sealed class EventScheduleWindow : Game
     private readonly Button next = new(new(1490, 886, 205, 56), "NEXT", .38f);
     private ScreenCanvas? canvas;
     private KfwStationeryDrawingTools? drawing;
-    private LeagueEventStatus[] rows = [];
+    private LeagueEventRow[] rows = [];
     private MouseState oldMouse;
     private KeyboardState oldKeyboard;
     private DateTime refreshAt;
@@ -32,6 +34,11 @@ internal sealed class EventScheduleWindow : Game
 
     internal EventScheduleWindow()
     {
+        try { LeagueScheduleWorker.EnsureStarted(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            readError = error.Message;
+        }
         graphics = new(this)
         {
             PreferredBackBufferWidth = 1280,
@@ -68,8 +75,7 @@ internal sealed class EventScheduleWindow : Game
             refreshAt = now.AddSeconds(1);
             try
             {
-                rows = LeagueEventStore.Active();
-                readError = null;
+                rows = LeagueEventStore.Listed();
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -89,6 +95,7 @@ internal sealed class EventScheduleWindow : Game
                 if (close.IsHit(point)) Exit();
                 else if (page > 0 && previous.IsHit(point)) page--;
                 else if (page + 1 < PageCount && next.IsHit(point)) page++;
+                else StopAt(point);
             }
         }
         oldMouse = mouse;
@@ -108,18 +115,18 @@ internal sealed class EventScheduleWindow : Game
         draw.DrawRectangle(panel, 2, new Color(76, 107, 110));
         draw.DrawFittedText("イベントスケジュール", new(176, 122, 1050, 68), Color.White, .76f);
         close.Draw(mouse, draw);
-        draw.DrawFittedText($"ローカルリーグ · 稼働中 {rows.Length} 件", new(180, 213, 1200, 50), Accent, .48f);
+        draw.DrawFittedText($"ローカルリーグ · 稼働中 {rows.Count(row => row.Status?.Phase != LeagueEventPhase.Error)} 件", new(180, 213, 1200, 50), Accent, .48f);
 
         if (rows.Length == 0)
         {
-            draw.DrawDynamicText(readError ?? "予約中のローカルリーグはありません。",
+            draw.DrawDynamicText("予約中のローカルリーグはありません。",
                 new(180, 302, 1400, 60), Muted, .46f);
         }
         for (var slot = 0; slot < PageSize; slot++)
         {
             var index = page * PageSize + slot;
             if (index >= rows.Length) break;
-            DrawRow(draw, rows[index], 288 + slot * 112);
+            DrawRow(draw, mouse, rows[index], RowY(slot));
         }
         if (PageCount > 1)
         {
@@ -129,21 +136,57 @@ internal sealed class EventScheduleWindow : Game
             next.Draw(mouse, draw);
             draw.DrawFittedText($"{page + 1} / {PageCount}", new(180, 886, 400, 56), Muted, .4f);
         }
+        if (readError is not null) draw.DrawDynamicText(readError, new(180, 951, 1520, 40), Color.Orange, .39f);
         draw.End();
         base.Draw(gameTime);
     }
 
-    private static void DrawRow(KfwStationeryDrawingTools draw, LeagueEventStatus item, int y)
+    private static int RowY(int slot) => 288 + slot * 112;
+
+    private static Button StopButton(int y) => new(new(1560, y + 24, 120, 48), "STOP", .4f);
+
+    private void StopAt(Point point)
     {
+        for (var slot = 0; slot < PageSize; slot++)
+        {
+            var index = page * PageSize + slot;
+            if (index >= rows.Length) break;
+            if (!StopButton(RowY(slot)).IsHit(point)) continue;
+            try
+            {
+                LeagueEventStore.Stop(rows[index].Reservation.Id);
+                readError = null;
+                refreshAt = DateTime.MinValue;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { readError = error.Message; }
+            return;
+        }
+    }
+
+    private static void DrawRow(KfwStationeryDrawingTools draw, Point mouse, LeagueEventRow row, int y)
+    {
+        var item = row.Reservation;
+        var state = row.Status;
         draw.DrawDataRowFrame(new(180, y, 1520, 96));
         draw.DrawFittedText(item.Game, new(200, y + 8, 255, 38), Color.White, .5f);
         var variation = item.Jitter > TimeSpan.Zero ? $" · ジッター ±{item.Jitter.TotalSeconds:0} 秒" : "";
-        draw.DrawFittedText($"{item.Interval.TotalMinutes:0} 分間隔{variation}", new(460, y + 9, 640, 36), Muted, .43f);
-        var activity = item.Phase == LeagueEventPhase.Playing ? "対局中" : "待機中";
-        draw.DrawFittedText(activity, new(1140, y + 8, 155, 38), Accent, .47f);
-        var due = item.NextAt is { } when ? $"次回 {when.ToLocalTime():MM/dd HH:mm:ss}" : "";
-        draw.DrawFittedText(due, new(1305, y + 9, 370, 36), Color.White, .41f);
-        draw.DrawDynamicText($"{item.First} — {item.Second}", new(200, y + 51, 885, 34), Color.White, .38f);
-        draw.DrawFittedText($"完了 {item.Completed} 局 · PID {item.ProcessId}", new(1140, y + 51, 535, 34), Muted, .38f);
+        draw.DrawFittedText($"{item.Interval.TotalMinutes:0} 分間隔{variation}", new(460, y + 9, 560, 36), Muted, .43f);
+        var activity = state?.Phase switch
+        {
+            LeagueEventPhase.Playing => "対局中",
+            LeagueEventPhase.Error => "エラー",
+            _ => "待機中",
+        };
+        draw.DrawFittedText(activity, new(1050, y + 8, 140, 38), Accent, .47f);
+        if (state?.Phase is not (LeagueEventPhase.Playing or LeagueEventPhase.Error))
+        {
+            var when = state?.NextAt ?? state?.Slot ?? item.CreatedAt + item.Interval;
+            draw.DrawFittedText($"次回 {when.ToLocalTime():MM/dd HH:mm:ss}", new(1190, y + 9, 355, 36), Color.White, .41f);
+        }
+        var fixture = LocalLeague.RoundRobin(item.Players, item.Reverse).ElementAtOrDefault(state?.ActiveIndex ?? 0);
+        var detail = state?.Error ?? (fixture is null ? "" : $"{fixture.First.Name} — {fixture.Second.Name}");
+        draw.DrawDynamicText(detail, new(200, y + 51, 815, 34), Color.White, .38f);
+        draw.DrawFittedText($"完了 {state?.Completed ?? 0} 局", new(1050, y + 51, 475, 34), Muted, .38f);
+        StopButton(y).Draw(mouse, draw);
     }
 }

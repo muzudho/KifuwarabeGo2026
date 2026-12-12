@@ -1,7 +1,7 @@
 namespace KifuwarabeGo2026.GameOasis.Gui;
 
 using System;
-using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -10,84 +10,81 @@ using global::GameOasis.Shared.GameRecords;
 using global::GameOasis.Shared.LocalApplications;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
 
-internal sealed record LeagueGameProgress(LeagueEventStatus Event, string? Archive, long Round, int ActiveIndex,
-    LeagueGameResult? Result = null);
-
 internal static class LocalLeagueRun
 {
-    private sealed record CompletedGame(int Number, LeagueGameResult Result);
-
-    internal static async Task RunAsync(string requestPath, string executable, string game, string gameName,
-        IReadOnlyList<LeaguePlayer> players, IReadOnlyList<LeagueFixture> schedule, TimeSpan interval, TimeSpan jitter,
-        Action<LeagueGameProgress> report, CancellationToken token, TimeProvider? clock = null)
+    internal static async Task RunAsync(Guid id, CancellationToken token, TimeProvider? clock = null)
     {
-        if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
-        if (jitter < TimeSpan.Zero || jitter >= interval / 2) throw new ArgumentOutOfRangeException(nameof(jitter));
-        if (schedule.Count == 0) throw new ArgumentException("A league requires at least one fixture.", nameof(schedule));
         clock ??= TimeProvider.System;
-        using var process = Process.GetCurrentProcess();
-        var eventPath = LeagueEventStore.CreatePath();
-        var initial = new LeagueEventStatus(process.Id, process.StartTime.ToUniversalTime(), gameName, interval, jitter,
-            LeagueEventPhase.Waiting, null, 0, "", "");
-        var slot = clock.GetUtcNow() + interval;
-        var round = 0L;
-        var total = 0L;
-        string? archive = null;
-        try
-        {
-            while (true)
-            {
-                var completed = new List<CompletedGame>();
-                string? roundArchive = null;
-                for (var index = 0; index < schedule.Count; index++)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var fixture = schedule[index];
-                    var next = initial with { Completed = total, First = fixture.First.Name, Second = fixture.Second.Name };
-                    var due = WithJitter(slot, jitter, Random.Shared.NextDouble());
-                    if (due <= clock.GetUtcNow())
-                    {
-                        slot = NextAfter(slot, clock.GetUtcNow(), interval);
-                        due = WithJitter(slot, jitter, Random.Shared.NextDouble());
-                        if (due <= clock.GetUtcNow())
-                        {
-                            slot += interval;
-                            due = WithJitter(slot, jitter, Random.Shared.NextDouble());
-                        }
-                    }
-                    var waiting = next with { NextAt = due };
-                    LocalLeague.Write(eventPath, waiting);
-                    report(new(waiting, archive, round, index));
-                    await WaitUntilAsync(due, clock, token);
-                    token.ThrowIfCancellationRequested();
+        var reservation = LeagueEventStore.Read(id);
+        var state = LeagueEventStore.Status(id) ??
+            new LeagueEventStatus(reservation.CreatedAt + reservation.Interval, null, LeagueEventPhase.Queued, 0, 0, null, []);
 
-                    if (roundArchive is null)
-                    {
-                        var roomId = "local-league:" + game.ToLowerInvariant();
-                        var storage = GameRecordStorage.Read(roomId, game);
-                        var root = storage.TryUsePrimary(out var primary) ? primary : Path.Combine(LobbyDataDirectory.Root, "Kifu", game);
-                        roundArchive = Path.Combine(root, "LocalLeague",
-                            clock.GetLocalNow().ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
-                        Directory.CreateDirectory(roundArchive);
-                        GameRecordStorage.ReportUsedDirectory(roomId, root);
-                        archive = roundArchive;
-                        round++;
-                    }
-                    var summary = Path.Combine(roundArchive, "league.json");
-                    var playing = next with { Phase = LeagueEventPhase.Playing };
-                    LocalLeague.Write(eventPath, playing);
-                    report(new(playing, archive, round, index));
-                    var result = await PlayAsync(requestPath, executable, roundArchive, fixture, index + 1, token);
-                    completed.Add(new(index + 1, result));
-                    LocalLeague.Write(summary, new { schemaVersion = 1, game, players, schedule, completed });
-                    if (result.Outcome is null) throw new IOException(result.Error ?? "対局結果を取得できませんでした。");
-                    total++;
-                    report(new(playing with { Completed = total }, archive, round, index, result));
-                    slot = NextAfter(slot, clock.GetUtcNow(), interval);
+        while (true)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!LeagueEventStore.IsRequested(id)) return;
+            var scheduledAt = state.Slot;
+            var due = state.Phase == LeagueEventPhase.Waiting && state.NextAt is { } savedDue
+                ? savedDue : WithJitter(scheduledAt, reservation.Jitter, Random.Shared.NextDouble());
+            var now = clock.GetUtcNow();
+            if (due < now && (state.Phase != LeagueEventPhase.Waiting || now - due >= reservation.Interval))
+            {
+                scheduledAt = NextAfter(scheduledAt, now, reservation.Interval);
+                due = WithJitter(scheduledAt, reservation.Jitter, Random.Shared.NextDouble());
+                if (due <= now)
+                {
+                    scheduledAt += reservation.Interval;
+                    due = WithJitter(scheduledAt, reservation.Jitter, Random.Shared.NextDouble());
                 }
             }
+            state = state with { Slot = scheduledAt, NextAt = due, Phase = LeagueEventPhase.Waiting, Error = null };
+            LeagueEventStore.Update(id, state);
+            await WaitUntilAsync(due, clock, token);
+            token.ThrowIfCancellationRequested();
+            if (!LeagueEventStore.IsRequested(id)) return;
+
+            // Read the saved reservation at dispatch, independently of any editor window.
+            reservation = LeagueEventStore.Read(id);
+            var schedule = LocalLeague.RoundRobin(reservation.Players, reservation.Reverse).ToArray();
+            var index = (int)(state.Completed % schedule.Length);
+            if (index == 0 || state.Archive is null)
+            {
+                state = state with { Archive = CreateArchive(reservation.GameKey, clock.GetLocalNow()), Results = [] };
+            }
+
+            state = state with { Phase = LeagueEventPhase.Playing, NextAt = null, ActiveIndex = index };
+            LeagueEventStore.Update(id, state);
+            var path = LeagueEventStore.MatchPath(id);
+            var result = await PlayAsync(path, reservation.Executable, state.Archive!, schedule[index], index + 1, token);
+            state = state with { Results = [.. state.Results, new LeagueCompletedGame(index + 1, result)] };
+            if (result.Outcome is null)
+                state = state with { Phase = LeagueEventPhase.Error, Error = result.Error ?? "対局結果を取得できませんでした。" };
+            else
+                state = state with
+                {
+                    Completed = state.Completed + 1,
+                    Phase = LeagueEventPhase.Queued,
+                    Slot = NextAfter(scheduledAt, clock.GetUtcNow(), reservation.Interval),
+                    ActiveIndex = (index + 1) % schedule.Length,
+                };
+            LeagueEventStore.Update(id, state);
+            LocalLeague.Write(Path.Combine(state.Archive!, "league.json"), new
+            {
+                schemaVersion = 1, game = reservation.GameKey, players = reservation.Players, schedule, completed = state.Results,
+            });
+            if (state.Phase == LeagueEventPhase.Error) return;
         }
-        finally { DeleteTemporary(eventPath); }
+    }
+
+    private static string CreateArchive(string game, DateTimeOffset now)
+    {
+        var roomId = "local-league:" + game.ToLowerInvariant();
+        var storage = GameRecordStorage.Read(roomId, game);
+        var root = storage.TryUsePrimary(out var primary) ? primary : Path.Combine(LobbyDataDirectory.Root, "Kifu", game);
+        var archive = Path.Combine(root, "LocalLeague", now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(archive);
+        GameRecordStorage.ReportUsedDirectory(roomId, root);
+        return archive;
     }
 
     internal static DateTimeOffset WithJitter(DateTimeOffset slot, TimeSpan jitter, double sample) =>
@@ -105,14 +102,13 @@ internal static class LocalLeagueRun
             await Task.Delay(delay, clock, token);
     }
 
-    private static async Task<LeagueGameResult> PlayAsync(string requestPath, string executable, string archive,
+    private static async Task<LeagueGameResult> PlayAsync(string path, string executable, string archive,
         LeagueFixture fixture, int number, CancellationToken token)
     {
-        var path = requestPath + "." + number + ".match.json";
         var resultPath = LocalLeague.ResultPath(path);
         var stopPath = LocalLeague.StopPath(path);
         LocalLeague.Write(path, new LeagueGameRequest(LeagueGameRequest.Version, Environment.ProcessId,
-            fixture.First, fixture.Second, Path.Combine(archive, $"game-{number:D4}")));
+            fixture.First, fixture.Second, Path.Combine(archive, $"game-{number:D4}-{Guid.NewGuid():N}")));
         try
         {
             var startInfo = new ProcessStartInfo(executable)

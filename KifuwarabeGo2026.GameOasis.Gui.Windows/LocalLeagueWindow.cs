@@ -1,16 +1,12 @@
 namespace KifuwarabeGo2026.GameOasis.Gui;
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using global::GameOasis.Shared.LocalApplications;
 using global::StationeryUI.MonoGame;
 using global::StationeryUI.MonoGame.Controls.Button;
@@ -47,7 +43,6 @@ internal sealed class LocalLeagueWindow : Game
     private static readonly Color Muted = new(180, 195, 195);
 
     private readonly GraphicsDeviceManager graphics;
-    private readonly string requestPath;
     private readonly LocalApplicationRequest request;
     private readonly LocalLeagueSetupStore setups = new(Path.Combine(LobbyDataDirectory.Root, "LocalApplications", "LeagueSetups"));
     private readonly Provider[] providers;
@@ -55,7 +50,8 @@ internal sealed class LocalLeagueWindow : Game
     private readonly SelectEntryScreen entryScreen = SelectEntryScreen.Default;
     private readonly List<Candidate> players = [];
     private readonly Dictionary<int, LeagueOutcome> outcomes = [];
-    private readonly ConcurrentQueue<LeagueGameProgress> updates = new();
+    private readonly Button[] intervalChoices = Intervals.Select((minutes, index) =>
+        new Button(new Rectangle(1284, 357 + index * 46, 210, 46), $"{minutes} 分間隔", .41f)).ToArray();
 
     private readonly Button close = new(new(1524, 126, 220, 52), "CLOSE", .36f);
     private readonly Button create = new(new(176, 220, 280, 54), "リーグを作成する", .42f);
@@ -91,19 +87,17 @@ internal sealed class LocalLeagueWindow : Game
     private bool reverse = true;
     private int intervalMinutes = DefaultInterval;
     private int jitterSeconds;
-    private long round;
-    private long completed;
+    private bool intervalOpen;
+    private Guid? reservationId;
+    private DateTime refreshAt;
     private MouseState previousMouse;
     private KeyboardState previousKeyboard;
     private string status;
     private string? setupPath;
     private string? archive;
-    private Task? run;
-    private CancellationTokenSource? cancellation;
 
     private LocalLeagueWindow(string requestPath)
     {
-        this.requestPath = requestPath;
         request = LocalApplicationRequest.Read(requestPath);
         providers = ReadProviders(out var error);
         status = error ?? "";
@@ -116,7 +110,7 @@ internal sealed class LocalLeagueWindow : Game
             SynchronizeWithVerticalRetrace = true,
         };
         Window.AllowUserResizing = true;
-        Window.Title = $"Game Oasis | Local League [PID {Environment.ProcessId}]";
+        Window.Title = $"Game Oasis | Local League Setup [PID {Environment.ProcessId}]";
         IsMouseVisible = true;
         Content.RootDirectory = "Content";
     }
@@ -159,51 +153,13 @@ internal sealed class LocalLeagueWindow : Game
         base.UnloadContent();
     }
 
-    protected override void OnExiting(object sender, ExitingEventArgs args)
-    {
-        if (run is not null)
-        {
-            args.Cancel = true;
-            MinimizeWindow(Window.Handle);
-        }
-        base.OnExiting(sender, args);
-    }
-
-    [DllImport("SDL2", CallingConvention = CallingConvention.Cdecl, EntryPoint = "SDL_MinimizeWindow")]
-    private static extern void MinimizeWindow(IntPtr windowHandle);
-
     protected override void Update(GameTime gameTime)
     {
-        while (updates.TryDequeue(out var update))
+        var now = DateTime.UtcNow;
+        if (reservationId is { } id && now >= refreshAt)
         {
-            archive = update.Archive;
-            completed = update.Event.Completed;
-            if (round != update.Round)
-            {
-                round = update.Round;
-                outcomes.Clear();
-            }
-            if (update.Event.NextAt is { } due)
-            {
-                activeGame = -1;
-                status = $"待機中 · 次回 {due.ToLocalTime():MM/dd HH:mm:ss} · 完了 {completed} 局";
-            }
-            else
-            {
-                activeGame = update.ActiveIndex;
-                fixturePage = activeGame / FixturePageSize;
-                status = $"対局中 {activeGame + 1} / {schedule.Length} · 完了 {completed} 局";
-            }
-            if (update.Result?.Outcome is { } outcome) outcomes[update.ActiveIndex] = outcome;
-        }
-        if (run is { IsCompleted: true } finished)
-        {
-            status = finished.IsCanceled ? $"予約を停止しました · 完了 {completed} 局"
-                : finished.Exception?.GetBaseException().Message ?? "予約を停止しました。";
-            cancellation!.Dispose();
-            cancellation = null;
-            run = null;
-            activeGame = -1;
+            refreshAt = now.AddSeconds(1);
+            RefreshReservation(id);
         }
 
         var mouse = Mouse.GetState();
@@ -214,6 +170,7 @@ internal sealed class LocalLeagueWindow : Game
             if (keyboard.IsKeyDown(Keys.Escape) && previousKeyboard.IsKeyUp(Keys.Escape))
             {
                 if (picker != Picker.None) picker = Picker.None;
+                else if (intervalOpen) intervalOpen = false;
                 else Exit();
             }
             else if (mouse.LeftButton == ButtonState.Pressed && previousMouse.LeftButton == ButtonState.Released)
@@ -280,14 +237,13 @@ internal sealed class LocalLeagueWindow : Game
 
     private void RefreshButtons()
     {
-        var idle = run is null;
-        close.Label = idle ? "CLOSE" : "MINIMIZE";
+        var idle = reservationId is null;
         create.IsEnabled = idle && providers.Length > 0;
         load.IsEnabled = idle;
         save.IsEnabled = idle && provider is not null;
         foreach (var button in gameButtons) button.IsEnabled = idle;
         pairing.IsEnabled = interval.IsEnabled = jitter.IsEnabled = idle;
-        interval.Label = $"{intervalMinutes} 分間隔";
+        interval.Label = $"{intervalMinutes} 分間隔 ▼";
         jitter.Label = jitterSeconds == 0 ? "ジッターなし" : $"ジッター ±{jitterSeconds} 秒";
         pairing.Label = reverse ? "先後を入れ替えて各組２局" : "各組１局";
         add.IsEnabled = idle && players.Count < candidates.Length;
@@ -297,7 +253,7 @@ internal sealed class LocalLeagueWindow : Game
         fixtureNext.IsEnabled = (fixturePage + 1) * FixturePageSize < schedule.Length;
         folder.IsEnabled = archive is not null;
         start.IsEnabled = idle && schedule.Length > 0;
-        stop.IsEnabled = !idle && cancellation?.IsCancellationRequested == false;
+        stop.IsEnabled = !idle;
     }
 
     private static Rectangle PlayerBounds(int slot) => new(192, 460 + slot * 68, 576, 58);
@@ -307,6 +263,18 @@ internal sealed class LocalLeagueWindow : Game
     {
         if (picker != Picker.None) { ClickPicker(point); return; }
         if (close.IsHit(point)) { Exit(); return; }
+        if (intervalOpen)
+        {
+            intervalOpen = false;
+            for (var index = 0; index < intervalChoices.Length; index++)
+            {
+                if (!intervalChoices[index].IsHit(point)) continue;
+                intervalMinutes = Intervals[index];
+                if (jitterSeconds * 2 >= intervalMinutes * 60) jitterSeconds = 0;
+                break;
+            }
+            return;
+        }
         if (create.IsHit(point))
         {
             reverse = true;
@@ -321,12 +289,7 @@ internal sealed class LocalLeagueWindow : Game
         for (var index = 0; index < gameButtons.Length; index++)
             if (gameButtons[index].IsHit(point) && provider != providers[index]) { SelectGame(providers[index]); return; }
         if (pairing.IsHit(point)) { reverse = !reverse; Preview(); return; }
-        if (interval.IsHit(point))
-        {
-            intervalMinutes = NextChoice(Intervals, intervalMinutes);
-            if (jitterSeconds * 2 >= intervalMinutes * 60) jitterSeconds = 0;
-            return;
-        }
+        if (interval.IsHit(point)) { intervalOpen = true; return; }
         if (jitter.IsHit(point))
         {
             var available = Jitters.Where(seconds => seconds * 2 < intervalMinutes * 60).ToArray();
@@ -340,8 +303,8 @@ internal sealed class LocalLeagueWindow : Game
         if (fixtureNext.IsHit(point)) { fixturePage++; return; }
         if (folder.IsHit(point)) { OpenArchive(); return; }
         if (start.IsHit(point)) { StartLeague(); return; }
-        if (stop.IsHit(point)) { cancellation?.Cancel(); return; }
-        if (run is not null || outcomes.Count > 0) return;
+        if (stop.IsHit(point)) { StopLeague(); return; }
+        if (reservationId is not null || outcomes.Count > 0) return;
         for (var slot = 0; slot < PlayerPageSize; slot++)
         {
             var index = playerPage * PlayerPageSize + slot;
@@ -440,20 +403,73 @@ internal sealed class LocalLeagueWindow : Game
     private void StartLeague()
     {
         if (!SaveSetup(announce: false)) return;
-        archive = null;
-        activeGame = -1;
-        round = completed = 0;
-        outcomes.Clear();
-        var entrants = players.Select(player => player.Player).ToArray();
         var game = provider!;
-        var fixtures = schedule;
-        cancellation = new();
-        var token = cancellation.Token;
-        status = "予約を準備しています。";
-        var period = TimeSpan.FromMinutes(intervalMinutes);
-        var variation = TimeSpan.FromSeconds(jitterSeconds);
-        run = Task.Run(() => LocalLeagueRun.RunAsync(requestPath, game.Executable, game.Game.Key, game.Game.Name,
-            entrants, fixtures, period, variation, updates.Enqueue, token), token);
+        var reservation = new LeagueReservation(LeagueReservation.Version, Guid.NewGuid(), game.Executable,
+            game.Game.Key, game.Game.Name, players.Select(player => player.Player).ToArray(), reverse,
+            TimeSpan.FromMinutes(intervalMinutes), TimeSpan.FromSeconds(jitterSeconds), DateTimeOffset.UtcNow);
+        try
+        {
+            LeagueEventStore.Save(reservation);
+            reservationId = reservation.Id;
+            archive = null;
+            activeGame = -1;
+            outcomes.Clear();
+            refreshAt = DateTime.UtcNow.AddSeconds(1);
+            status = "予約を保存しました。";
+            LeagueScheduleWorker.EnsureStarted();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            status = error.Message;
+        }
+    }
+
+    private void RefreshReservation(Guid id)
+    {
+        try
+        {
+            if (!LeagueEventStore.IsRequested(id))
+            {
+                reservationId = null;
+                activeGame = -1;
+                status = "予約を停止しました。";
+                return;
+            }
+            if (LeagueEventStore.Status(id) is not { } state) return;
+
+            archive = state.Archive;
+            outcomes.Clear();
+            foreach (var game in state.Results)
+                if (game.Result.Outcome is { } outcome) outcomes[game.Number - 1] = outcome;
+            var playing = state.Phase == LeagueEventPhase.Playing ? state.ActiveIndex : -1;
+            if (playing >= 0 && playing != activeGame) fixturePage = playing / FixturePageSize;
+            activeGame = playing;
+            status = state.Phase switch
+            {
+                LeagueEventPhase.Error => state.Error ?? "対局に失敗しました。",
+                LeagueEventPhase.Playing => $"対局中 {activeGame + 1} / {schedule.Length} · 完了 {state.Completed} 局",
+                LeagueEventPhase.Waiting => $"待機中 · 次回 {state.NextAt?.ToLocalTime():MM/dd HH:mm:ss} · 完了 {state.Completed} 局",
+                _ => $"予約済み · 完了 {state.Completed} 局",
+            };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            status = error.Message;
+        }
+    }
+
+    private void StopLeague()
+    {
+        if (reservationId is not { } id) return;
+        try
+        {
+            LeagueEventStore.Stop(id);
+            RefreshReservation(id);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            status = error.Message;
+        }
     }
 
     private void OpenArchive()
@@ -472,7 +488,7 @@ internal sealed class LocalLeagueWindow : Game
         draw.DrawBackground();
         draw.FillRectangle(new(138, 98, 1644, 914), new Color(19, 24, 31, 245));
         draw.DrawRectangle(new(138, 98, 1644, 914), 2, new Color(76, 107, 110));
-        draw.DrawFittedText("ローカルリーグ", new(176, 122, 880, 60), Color.White, .76f);
+        draw.DrawFittedText("ローカルリーグ設定", new(176, 122, 880, 60), Color.White, .76f);
         close.Draw(mouse, draw);
         create.Draw(mouse, draw);
         load.Draw(mouse, draw);
@@ -495,6 +511,15 @@ internal sealed class LocalLeagueWindow : Game
             stop.Draw(mouse, draw);
         }
         draw.DrawDynamicText(status, new(176, 918, 916, 65), new Color(178, 223, 212), .44f);
+        if (intervalOpen)
+        {
+            draw.FillRectangle(new(1283, 356, 212, intervalChoices.Length * 46 + 2), new Color(19, 24, 31));
+            for (var index = 0; index < intervalChoices.Length; index++)
+            {
+                intervalChoices[index].IsSelected = intervalMinutes == Intervals[index];
+                intervalChoices[index].Draw(mouse, draw);
+            }
+        }
         if (picker != Picker.None) DrawPicker(draw, mouse);
         draw.End();
         base.Draw(gameTime);
@@ -518,12 +543,12 @@ internal sealed class LocalLeagueWindow : Game
                      .Select((candidate, slot) => (candidate, slot)))
         {
             var row = new PlayerSelector(PlayerBounds(slot), (playerPage * PlayerPageSize + slot + 1).ToString(),
-                candidate.Player.Name, Enabled: run is null && outcomes.Count == 0, IsComputer: true);
+                candidate.Player.Name, Enabled: reservationId is null && outcomes.Count == 0, IsComputer: true);
             playerSelector.DrawEntryField(draw, row, mouse);
             if (outcomes.Count == 0)
             {
                 var remove = RemoveButton(slot);
-                remove.IsEnabled = run is null;
+                remove.IsEnabled = reservationId is null;
                 remove.Draw(mouse, draw);
             }
             else draw.DrawFittedText(scores[candidate.Player.EntryId].ToString("0.0"), new(778, row.Bounds.Y + 8, 67, 40), Color.White, .44f);

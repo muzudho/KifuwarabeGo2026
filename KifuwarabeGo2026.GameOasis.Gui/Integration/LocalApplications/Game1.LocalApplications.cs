@@ -25,7 +25,7 @@ public partial class Game1
         var result=new List<LobbyHomeItem>();
         if (OperatingSystem.IsWindows())
         {
-            result.Add(new(LobbyHomeTarget.LocalApplication, "ローカルリーグ", "エントリーで総当たりリーグを作成", LobbyHomeAccent.Platform, LocalLeagueId));
+            result.Add(new(LobbyHomeTarget.LocalApplication, "ローカルリーグ設定", "参加者と対局間隔を設定", LobbyHomeAccent.Platform, LocalLeagueId));
             result.Add(new(LobbyHomeTarget.LocalApplication, "イベントスケジュール", "実行中のローカルリーグと次回時刻", LobbyHomeAccent.Platform, EventScheduleId));
         }
         try{result.AddRange(LocalApplications.Load().Select(app=>new LobbyHomeItem(LobbyHomeTarget.LocalApplication,app.Title,app.Caption,LobbyHomeAccent.Formal,app.Id)));}

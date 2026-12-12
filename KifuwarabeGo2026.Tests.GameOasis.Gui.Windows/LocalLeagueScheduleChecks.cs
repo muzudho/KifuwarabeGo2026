@@ -35,45 +35,61 @@ internal static class LocalLeagueScheduleChecks
                 executable = Assembly.GetEntryAssembly()!.Location;
             LeaguePlayer Player(string id) => new(id, id, executable, "", null, new Dictionary<string, string>());
             var players = new[] { Player("first"), Player("second") };
-            var fixtures = LocalLeague.RoundRobin(players, true).ToArray();
-            using var repeat = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-            using var waiting = new CancellationTokenSource();
-            var finished = new List<LeagueGameProgress>();
-            var playingSeenInStore = false;
-            var otherRequest = Path.Combine(directory, "other.json");
-            var other = LocalLeagueRun.RunAsync(otherRequest, executable, "Shogi", "Shogi",
-                players, fixtures, period, TimeSpan.Zero, _ => { }, waiting.Token);
-            var request = Path.Combine(directory, "league.json");
-            var recurring = LocalLeagueRun.RunAsync(request, executable, "Go", "Go",
-                players, fixtures, TimeSpan.FromMilliseconds(700), TimeSpan.Zero, update =>
-                {
-                    if (update.Event.Phase == LeagueEventPhase.Playing)
-                        playingSeenInStore |= LeagueEventStore.Active().Any(row => row.Game == "Go" && row.Phase == LeagueEventPhase.Playing);
-                    if (update.Result is null) return;
-                    finished.Add(update);
-                    if (finished.Count == 3) repeat.Cancel();
-                }, repeat.Token);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            var now = DateTimeOffset.UtcNow;
+            var go = new LeagueReservation(LeagueReservation.Version, Guid.NewGuid(), executable, "Go", "Go",
+                players, true, TimeSpan.FromMilliseconds(1200), TimeSpan.Zero, now);
+            var shogi = go with { Id = Guid.NewGuid(), GameKey = "Shogi", Game = "Shogi", Interval = period };
+            LeagueEventStore.Save(go);
+            LeagueEventStore.Save(shogi);
+            using var shutdown = new CancellationTokenSource();
+            var worker = LeagueScheduleWorker.RunAsync(shutdown.Token);
             try
             {
-                var active = LeagueEventStore.Active();
-                Check(active.Length == 2 && active.All(row => row.Phase == LeagueEventPhase.Waiting && row.NextAt.HasValue),
-                    "both instances are listed before either league plays");
+                await LeagueScheduleWorker.RunAsync(deadline.Token).WaitAsync(TimeSpan.FromSeconds(1));
+                var active = LeagueEventStore.Listed();
+                Check(active.Length == 2 && active.All(row => row.Status?.Phase == LeagueEventPhase.Waiting),
+                    "both saved reservations are listed before either league plays");
                 Check(!Directory.Exists(Path.Combine(directory, "Kifu")), "the first game must wait for the scheduled time");
-                await WaitForCancellation(recurring);
-                Check(playingSeenInStore, "playing is visible across processes");
-                Check(finished.Count == 3 && finished[0].Round == 1 && finished[1].Round == 1 && finished[2].Round == 2,
-                    "the completed round robin must start another round automatically");
-                Check(finished.Select(item => item.Result!.RecordPath).All(File.Exists), "every completed match retains its record");
-                Check(LeagueEventStore.Active().Single().Game == "Shogi", "stopping one schedule leaves the other running");
+
+                var sawPlaying = false;
+                while (LeagueEventStore.Status(go.Id) is not { Completed: >= 3 })
+                {
+                    var state = LeagueEventStore.Status(go.Id);
+                    Check(state?.Phase != LeagueEventPhase.Error, state?.Error ?? "the schedule worker failed");
+                    sawPlaying |= state?.Phase == LeagueEventPhase.Playing;
+                    await Task.Delay(30, deadline.Token);
+                }
+                Check(sawPlaying, "playing is visible in the persistent status");
+                LeagueEventStore.Stop(go.Id);
+                var records = Directory.GetFiles(Path.Combine(directory, "Kifu", "Go"), "match.txt", SearchOption.AllDirectories);
+                Check(records.Length >= 3, "completed fixtures retain their records across rounds");
+                Check(Directory.GetFiles(Path.Combine(directory, "Kifu", "Go"), "league.json", SearchOption.AllDirectories).Length >= 2,
+                    "completing a round starts a new round");
+                Check(LeagueEventStore.Listed().Single().Reservation.Id == shogi.Id, "stopping one leaves the other scheduled");
+                Check(LeagueEventStore.Read(go.Id).Id == go.Id, "stopping keeps the saved reservation");
             }
             finally
             {
-                repeat.Cancel();
-                waiting.Cancel();
-                await WaitForCancellation(other);
+                shutdown.Cancel();
+                await worker;
             }
-            Check(LeagueEventStore.Active().Length == 0, "stopping the final schedule removes it from the list");
-            Console.WriteLine("PASS: interval, bounded jitter, recurring rounds, active event states and independent cancellation.");
+            Check(LeagueEventStore.Listed().Single().Reservation.Id == shogi.Id,
+                "a worker shutdown keeps pending reservations available for restart");
+            using var restartStop = new CancellationTokenSource();
+            var restart = LeagueScheduleWorker.RunAsync(restartStop.Token);
+            try
+            {
+                Check(LeagueEventStore.Status(shogi.Id)?.Phase == LeagueEventPhase.Waiting, "the new worker resumes pending reservations");
+                LeagueEventStore.Stop(shogi.Id);
+                Check(LeagueEventStore.Listed().Length == 0, "stopping the final reservation clears the active list");
+            }
+            finally
+            {
+                restartStop.Cancel();
+                await restart;
+            }
+            Console.WriteLine("PASS: persisted schedules, one worker, recurring rounds, restart and independent stop.");
         }
         finally
         {
@@ -89,12 +105,6 @@ internal static class LocalLeagueScheduleChecks
         var path = Path.Combine(request.RecordDirectory, "match.txt");
         File.WriteAllText(path, request.First.EntryId + " " + request.Second.EntryId);
         return Task.FromResult(new LeagueGameResult(LeagueOutcome.FirstWin, path, null));
-    }
-
-    private static async Task WaitForCancellation(Task run)
-    {
-        try { await run; throw new InvalidOperationException("League unexpectedly completed."); }
-        catch (OperationCanceledException) when (run.IsCanceled) { }
     }
 
     private static void Check(bool condition, string message)

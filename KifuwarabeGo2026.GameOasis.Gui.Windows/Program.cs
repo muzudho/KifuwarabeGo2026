@@ -13,6 +13,18 @@ internal static class Program
     private static void Main(string[] args)
     {
         KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Configure(args);
+        if (args is [LeagueScheduleWorker.Command])
+        {
+            ApplicationErrorLog.Initialize(DateTimeOffset.Now);
+            try { LeagueScheduleWorker.RunAsync().GetAwaiter().GetResult(); }
+            catch (Exception error)
+            {
+                ApplicationErrorLog.Write("EVENT SCHEDULE", "The schedule worker stopped.", error);
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
+
         if (args is ["--event-schedule"])
         {
             using var window = new EventScheduleWindow();
@@ -44,6 +56,11 @@ internal static class Program
         try
         {
             GuiOperationLog.App("Application session started");
+            try { LeagueScheduleWorker.EnsureStarted(); }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                ApplicationErrorLog.Write("EVENT SCHEDULE", "The schedule worker could not start.", error);
+            }
             var platformExecutableService = new WindowsPlatformExecutableService();
             using var textCompositionService = new WindowsTextCompositionService();
             using var game = new Game1(
