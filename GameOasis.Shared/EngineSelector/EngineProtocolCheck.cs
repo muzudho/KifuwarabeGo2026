@@ -67,7 +67,6 @@ public static class EngineProtocolCheck
         string command, Func<string, bool> confirms, TimeSpan timeout, CancellationToken cancellation, string quitCommand)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        deadline.CancelAfter(timeout);
         var token = deadline.Token;
         if (launch.ResolveExecutable() is not { } path) return new(false, "実行ファイルが見つかりません。");
         var start = new ProcessStartInfo
@@ -90,6 +89,8 @@ public static class EngineProtocolCheck
         {
             token.ThrowIfCancellationRequested();
             using var process = Process.Start(start) ?? throw new InvalidOperationException();
+            // Windows can delay process creation before the engine can receive the request.
+            deadline.CancelAfter(timeout);
             var stderr = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
             try
             {
