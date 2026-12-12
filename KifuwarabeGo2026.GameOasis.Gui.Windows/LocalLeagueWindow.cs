@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,6 +38,9 @@ internal sealed class LocalLeagueWindow : Game
         new("Renju", "連珠", "renju-json-v1", "黒", "白"),
         new("Chess", "チェス", "UCI", "白", "黒"),
     ];
+    private const int DefaultInterval = 15;
+    private static readonly int[] Intervals = [1, 5, 10, 15, 20, 30, 45, 60];
+    private static readonly int[] Jitters = [0, 10, 30, 60, 120, 300];
     private const int PlayerPageSize = 5;
     private const int FixturePageSize = 7;
     private const int PickerPageSize = 6;
@@ -57,14 +61,16 @@ internal sealed class LocalLeagueWindow : Game
     private readonly Button create = new(new(176, 220, 280, 54), "リーグを作成する", .42f);
     private readonly Button load = new(new(474, 220, 236, 54), "設定を開く", .42f);
     private readonly Button save = new(new(1185, 220, 244, 54), "設定を保存", .42f);
-    private readonly Button pairing = new(new(1000, 305, 530, 52), "", .42f);
+    private readonly Button pairing = new(new(970, 305, 298, 52), "", .37f);
+    private readonly Button interval = new(new(1284, 305, 210, 52), "", .41f);
+    private readonly Button jitter = new(new(1510, 305, 234, 52), "", .38f);
     private readonly Button add = new(new(196, 822, 256, 52), "参加者を追加", .42f);
     private readonly Button playerPrev = new(new(562, 822, 98, 52), "PREV", .34f);
     private readonly Button playerNext = new(new(728, 822, 98, 52), "NEXT", .34f);
     private readonly Button fixturePrev = new(new(1422, 822, 98, 52), "PREV", .34f);
     private readonly Button fixtureNext = new(new(1620, 822, 98, 52), "NEXT", .34f);
     private readonly Button folder = new(new(1122, 923, 304, 56), "棋譜フォルダーを開く", .38f);
-    private readonly Button start = new(new(1440, 923, 140, 56), "START", .46f);
+    private readonly Button start = new(new(1440, 923, 140, 56), "予約", .46f);
     private readonly Button stop = new(new(1598, 923, 146, 56), "STOP", .46f);
     private readonly Button[] gameButtons;
 
@@ -83,7 +89,10 @@ internal sealed class LocalLeagueWindow : Game
     private int fixturePage;
     private int activeGame = -1;
     private bool reverse = true;
-    private bool closing;
+    private int intervalMinutes = DefaultInterval;
+    private int jitterSeconds;
+    private long round;
+    private long completed;
     private MouseState previousMouse;
     private KeyboardState previousKeyboard;
     private string status;
@@ -128,7 +137,6 @@ internal sealed class LocalLeagueWindow : Game
         finally
         {
             LocalLeagueRun.DeleteTemporary(path);
-            LocalLeagueRun.DeleteTemporary(LocalLeague.InstancePath(path));
         }
     }
 
@@ -156,31 +164,46 @@ internal sealed class LocalLeagueWindow : Game
         if (run is not null)
         {
             args.Cancel = true;
-            closing = true;
-            cancellation!.Cancel();
+            MinimizeWindow(Window.Handle);
         }
         base.OnExiting(sender, args);
     }
+
+    [DllImport("SDL2", CallingConvention = CallingConvention.Cdecl, EntryPoint = "SDL_MinimizeWindow")]
+    private static extern void MinimizeWindow(IntPtr windowHandle);
 
     protected override void Update(GameTime gameTime)
     {
         while (updates.TryDequeue(out var update))
         {
             archive = update.Archive;
-            activeGame = update.ActiveIndex;
-            fixturePage = activeGame / FixturePageSize;
-            status = $"対局中 {activeGame + 1} / {schedule.Length}";
-            if (update.Result?.Outcome is { } outcome) outcomes[activeGame] = outcome;
+            completed = update.Event.Completed;
+            if (round != update.Round)
+            {
+                round = update.Round;
+                outcomes.Clear();
+            }
+            if (update.Event.NextAt is { } due)
+            {
+                activeGame = -1;
+                status = $"待機中 · 次回 {due.ToLocalTime():MM/dd HH:mm:ss} · 完了 {completed} 局";
+            }
+            else
+            {
+                activeGame = update.ActiveIndex;
+                fixturePage = activeGame / FixturePageSize;
+                status = $"対局中 {activeGame + 1} / {schedule.Length} · 完了 {completed} 局";
+            }
+            if (update.Result?.Outcome is { } outcome) outcomes[update.ActiveIndex] = outcome;
         }
         if (run is { IsCompleted: true } finished)
         {
-            status = finished.IsCanceled ? $"中断しました（結果保存 {outcomes.Count} 局）。"
-                : finished.Exception is { } error ? error.GetBaseException().Message : $"全 {schedule.Length} 局が完了しました。";
+            status = finished.IsCanceled ? $"予約を停止しました · 完了 {completed} 局"
+                : finished.Exception?.GetBaseException().Message ?? "予約を停止しました。";
             cancellation!.Dispose();
             cancellation = null;
             run = null;
             activeGame = -1;
-            if (closing) Exit();
         }
 
         var mouse = Mouse.GetState();
@@ -244,9 +267,6 @@ internal sealed class LocalLeagueWindow : Game
                       where engine.ConfirmedProtocols.Contains(next.Game.Protocol, StringComparer.OrdinalIgnoreCase)
                       select new Candidate(new(entry.Id, entry.Name, engine.Executable, engine.Arguments,
                           engine.WorkingDirectory, entry.Options), engine.Name)).ToArray();
-        try { LocalLeague.Write(LocalLeague.InstancePath(requestPath), next.Game.Name); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
         Preview();
     }
 
@@ -261,11 +281,14 @@ internal sealed class LocalLeagueWindow : Game
     private void RefreshButtons()
     {
         var idle = run is null;
+        close.Label = idle ? "CLOSE" : "MINIMIZE";
         create.IsEnabled = idle && providers.Length > 0;
         load.IsEnabled = idle;
         save.IsEnabled = idle && provider is not null;
         foreach (var button in gameButtons) button.IsEnabled = idle;
-        pairing.IsEnabled = idle;
+        pairing.IsEnabled = interval.IsEnabled = jitter.IsEnabled = idle;
+        interval.Label = $"{intervalMinutes} 分間隔";
+        jitter.Label = jitterSeconds == 0 ? "ジッターなし" : $"ジッター ±{jitterSeconds} 秒";
         pairing.Label = reverse ? "先後を入れ替えて各組２局" : "各組１局";
         add.IsEnabled = idle && players.Count < candidates.Length;
         playerPrev.IsEnabled = playerPage > 0;
@@ -287,6 +310,8 @@ internal sealed class LocalLeagueWindow : Game
         if (create.IsHit(point))
         {
             reverse = true;
+            intervalMinutes = DefaultInterval;
+            jitterSeconds = 0;
             SelectGame(providers[0]);
             return;
         }
@@ -296,6 +321,18 @@ internal sealed class LocalLeagueWindow : Game
         for (var index = 0; index < gameButtons.Length; index++)
             if (gameButtons[index].IsHit(point) && provider != providers[index]) { SelectGame(providers[index]); return; }
         if (pairing.IsHit(point)) { reverse = !reverse; Preview(); return; }
+        if (interval.IsHit(point))
+        {
+            intervalMinutes = NextChoice(Intervals, intervalMinutes);
+            if (jitterSeconds * 2 >= intervalMinutes * 60) jitterSeconds = 0;
+            return;
+        }
+        if (jitter.IsHit(point))
+        {
+            var available = Jitters.Where(seconds => seconds * 2 < intervalMinutes * 60).ToArray();
+            jitterSeconds = NextChoice(available, jitterSeconds);
+            return;
+        }
         if (add.IsHit(point)) { OpenEntries(players.Count); return; }
         if (playerPrev.IsHit(point)) { playerPage--; return; }
         if (playerNext.IsHit(point)) { playerPage++; return; }
@@ -317,6 +354,8 @@ internal sealed class LocalLeagueWindow : Game
             return;
         }
     }
+
+    private static int NextChoice(int[] values, int selected) => values[(Array.IndexOf(values, selected) + 1) % values.Length];
 
     private void OpenEntries(int index)
     {
@@ -367,6 +406,9 @@ internal sealed class LocalLeagueWindow : Game
             var match = providers.FirstOrDefault(value => value.Game.Key == saved.Game);
             if (match is null) { status = "この設定の対局サービスを登録してください。"; picker = Picker.None; return; }
             reverse = saved.Reverse;
+            intervalMinutes = saved.IntervalMinutes is { } minutes && Intervals.Contains(minutes) ? minutes : DefaultInterval;
+            jitterSeconds = Jitters.Contains(saved.JitterSeconds) && saved.JitterSeconds * 2 < intervalMinutes * 60
+                ? saved.JitterSeconds : 0;
             SelectGame(match);
             foreach (var id in saved.EntryIds)
                 if (candidates.FirstOrDefault(candidate => candidate.Player.EntryId == id) is { } player)
@@ -383,7 +425,8 @@ internal sealed class LocalLeagueWindow : Game
     {
         try
         {
-            setupPath = setups.Save(setupPath, provider!.Game.Key, reverse, players.Select(player => player.Player.EntryId));
+            setupPath = setups.Save(setupPath, provider!.Game.Key, reverse, players.Select(player => player.Player.EntryId),
+                intervalMinutes, jitterSeconds);
             if (announce) status = $"設定を保存しました · {players.Count} 人";
             return true;
         }
@@ -399,15 +442,18 @@ internal sealed class LocalLeagueWindow : Game
         if (!SaveSetup(announce: false)) return;
         archive = null;
         activeGame = -1;
+        round = completed = 0;
         outcomes.Clear();
         var entrants = players.Select(player => player.Player).ToArray();
         var game = provider!;
         var fixtures = schedule;
         cancellation = new();
         var token = cancellation.Token;
-        status = "対局を準備しています。";
-        run = Task.Run(() => LocalLeagueRun.RunAsync(requestPath, game.Executable, game.Game.Key,
-            entrants, fixtures, updates.Enqueue, token), token);
+        status = "予約を準備しています。";
+        var period = TimeSpan.FromMinutes(intervalMinutes);
+        var variation = TimeSpan.FromSeconds(jitterSeconds);
+        run = Task.Run(() => LocalLeagueRun.RunAsync(requestPath, game.Executable, game.Game.Key, game.Game.Name,
+            entrants, fixtures, period, variation, updates.Enqueue, token), token);
     }
 
     private void OpenArchive()
@@ -440,6 +486,8 @@ internal sealed class LocalLeagueWindow : Game
                 if (provider == providers[index]) draw.FillRectangle(new(176 + index * 196, 360, 172, 4), new Color(147, 244, 200));
             }
             pairing.Draw(mouse, draw);
+            interval.Draw(mouse, draw);
+            jitter.Draw(mouse, draw);
             DrawPlayers(draw, mouse);
             DrawFixtures(draw, mouse);
             folder.Draw(mouse, draw);

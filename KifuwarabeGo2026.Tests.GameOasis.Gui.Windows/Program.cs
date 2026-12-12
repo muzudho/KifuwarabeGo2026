@@ -39,6 +39,14 @@ internal static class Program
     {
         try
         {
+            if (args is [global::GameOasis.Shared.LocalApplications.LeagueGameRequest.Command, var matchRequest])
+                return global::GameOasis.Shared.LocalApplications.LocalLeague.RunMatch(
+                    matchRequest, LocalLeagueScheduleChecks.PlayFixture).GetAwaiter().GetResult();
+            if (args is ["--local-league-schedule"])
+            {
+                LocalLeagueScheduleChecks.Run().GetAwaiter().GetResult();
+                return 0;
+            }
             if (args.FirstOrDefault() == "--installer-upgrade")
             {
                 InstallerUpgradeChecks.Run(Path.GetFullPath(args[1]), args[2]);
@@ -52,6 +60,7 @@ internal static class Program
             }
             VerifyServiceComposition();
             GoStdioChecks.Run();
+            LocalLeagueScheduleChecks.Run().GetAwaiter().GetResult();
             VerifyInstallerShortcutStore();
             VerifyInstallerShortcutRewrite();
             VerifyExecutableNaming();

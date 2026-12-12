@@ -12,20 +12,22 @@ using KifuwarabeGo2026.GameOasis.Gui.Infrastructure.Logging;
 using KifuwarabeGo2026.LobbyGui.Application;
 using StationeryUI.Platform;
 using KifuwarabeGo2026.GameOasis.Gui.Application;
-using KifuwarabeGo2026.GameOasis.Gui.Presentation.Pages.Connections;
 
 public partial class Game1
 {
     private const string LocalLeagueId = "game-oasis.local-league";
+    private const string EventScheduleId = "game-oasis.event-schedule";
     private static LocalApplicationCatalog LocalApplications=>new(Path.Combine(LobbyDataDirectory.Root,"local-applications.local.json"));
-    private sealed record LocalApplicationProcess(string Id, string Title, Process Process, string Request, DateTime StartedAt);
+    private sealed record LocalApplicationProcess(string Id, Process Process, string? Request);
     private readonly List<LocalApplicationProcess> _localApplicationProcesses = [];
-    private LocalApplicationInstanceRow[] _localInstanceRows = [];
-    private DateTime _localInstancesRefreshAt;
     private IEnumerable<LobbyHomeItem> LocalApplicationMenu()
     {
         var result=new List<LobbyHomeItem>();
-        if(OperatingSystem.IsWindows()) result.Add(new(LobbyHomeTarget.LocalApplication,"ローカルリーグ","エントリーで総当たりリーグを作成",LobbyHomeAccent.Platform,LocalLeagueId));
+        if (OperatingSystem.IsWindows())
+        {
+            result.Add(new(LobbyHomeTarget.LocalApplication, "ローカルリーグ", "エントリーで総当たりリーグを作成", LobbyHomeAccent.Platform, LocalLeagueId));
+            result.Add(new(LobbyHomeTarget.LocalApplication, "イベントスケジュール", "実行中のローカルリーグと次回時刻", LobbyHomeAccent.Platform, EventScheduleId));
+        }
         try{result.AddRange(LocalApplications.Load().Select(app=>new LobbyHomeItem(LobbyHomeTarget.LocalApplication,app.Title,app.Caption,LobbyHomeAccent.Formal,app.Id)));}
         catch(Exception error)when(error is not OutOfMemoryException){GuiOperationLog.App("Local application catalog load failed",error.Message);}
         result.Add(new(LobbyHomeTarget.RegisterLocalApplication,"ローカルアプリ登録","外部プレイルームの local-app.json を登録",LobbyHomeAccent.Platform));return result;
@@ -48,6 +50,13 @@ public partial class Game1
                 ShowMessage("このアプリは既に起動しています。アプリのウィンドウで操作してください。", "ローカルアプリ");
                 return;
             }
+            if (id == EventScheduleId)
+            {
+                var monitor = Process.Start(BuiltInStartInfo("--event-schedule")) ?? throw new IOException("アプリを起動できませんでした。");
+                _localApplicationProcesses.Add(new(id, monitor, null));
+                GuiOperationLog.User("Started local application", id);
+                return;
+            }
             var registration=id==LocalLeagueId?null:LocalApplications.Load().First(r=>r.Id==id);
             var manifest=registration is null?null:LocalApplicationManifest.Read(registration.ManifestPath);
             if(manifest is not null && manifest.Id!=registration!.Id)throw new InvalidDataException("アプリ定義の ID が変わっています。再登録してください。");
@@ -57,11 +66,10 @@ public partial class Game1
             var request=new LocalApplicationRequest(1,requestId,engines,entries);
             var directory=Path.Combine(LobbyDataDirectory.Root,"LocalApplications","Sessions",LobbyDataDirectory.InstanceId);Directory.CreateDirectory(directory);
             requestPath=Path.Combine(directory,requestId+".local.json");File.WriteAllText(requestPath,JsonSerializer.Serialize(request,LocalApplicationRequest.Json));
-            var start = manifest is null ? LeagueStartInfo(requestPath) : manifest.StartInfo(registration!.ManifestPath, requestPath);
+            var start = manifest is null ? BuiltInStartInfo("--local-league", requestPath) : manifest.StartInfo(registration!.ManifestPath, requestPath);
             var process=Process.Start(start)??throw new IOException("アプリを起動できませんでした。");
             var launchedRequest = requestPath;
-            _localApplicationProcesses.Add(new(id, manifest?.Title ?? "ローカルリーグ", process, launchedRequest, DateTime.Now));
-            _localInstancesRefreshAt = DateTime.MinValue;
+            _localApplicationProcesses.Add(new(id, process, launchedRequest));
             process.Exited += (_, _) => DeleteLocalApplicationRequest(launchedRequest);
             requestPath = null;
             process.EnableRaisingEvents = true;
@@ -70,33 +78,14 @@ public partial class Game1
         catch(Exception error)when(error is not OutOfMemoryException)
         {if(requestPath is not null && File.Exists(requestPath))File.Delete(requestPath);ShowMessage(error.Message,"ローカルアプリ起動");}
     }
-    private static ProcessStartInfo LeagueStartInfo(string requestPath)
+    private static ProcessStartInfo BuiltInStartInfo(params string[] arguments)
     {
         var executable = Environment.ProcessPath ?? throw new IOException("Game Oasis の実行ファイルが見つかりません。");
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
         if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             start.ArgumentList.Add(System.Reflection.Assembly.GetEntryAssembly()!.Location);
-        start.ArgumentList.Add("--local-league");
-        start.ArgumentList.Add(requestPath);
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
         return start;
-    }
-
-    private LocalApplicationInstanceRow[] LocalApplicationInstances()
-    {
-        if (DateTime.UtcNow < _localInstancesRefreshAt) return _localInstanceRows;
-        _localInstancesRefreshAt = DateTime.UtcNow.AddSeconds(1);
-        PruneLocalApplications();
-        _localInstanceRows = _localApplicationProcesses.Select(instance =>
-        {
-            string game = "";
-            if (instance.Id == LocalLeagueId)
-            {
-                try { game = LocalLeague.Read<string>(LocalLeague.InstancePath(instance.Request)); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
-            }
-            return new LocalApplicationInstanceRow(instance.Title, game, instance.Process.Id, instance.StartedAt);
-        }).ToArray();
-        return _localInstanceRows;
     }
 
     private void PruneLocalApplications()
@@ -111,13 +100,10 @@ public partial class Game1
         }
     }
 
-    private static void DeleteLocalApplicationRequest(string request)
+    private static void DeleteLocalApplicationRequest(string? request)
     {
-        try
-        {
-            File.Delete(request);
-            File.Delete(LocalLeague.InstancePath(request));
-        }
+        if (request is null) return;
+        try { File.Delete(request); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }

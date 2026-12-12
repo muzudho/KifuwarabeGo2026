@@ -10,38 +10,99 @@ using global::GameOasis.Shared.GameRecords;
 using global::GameOasis.Shared.LocalApplications;
 using KifuwarabeGo2026.GameOasis.Application.Runtime;
 
-internal sealed record LeagueGameProgress(string Archive, int ActiveIndex, LeagueGameResult? Result = null);
+internal sealed record LeagueGameProgress(LeagueEventStatus Event, string? Archive, long Round, int ActiveIndex,
+    LeagueGameResult? Result = null);
 
 internal static class LocalLeagueRun
 {
     private sealed record CompletedGame(int Number, LeagueGameResult Result);
 
-    internal static async Task RunAsync(string requestPath, string executable, string game,
-        IReadOnlyList<LeaguePlayer> players, IReadOnlyList<LeagueFixture> schedule,
-        Action<LeagueGameProgress> report, CancellationToken token)
+    internal static async Task RunAsync(string requestPath, string executable, string game, string gameName,
+        IReadOnlyList<LeaguePlayer> players, IReadOnlyList<LeagueFixture> schedule, TimeSpan interval, TimeSpan jitter,
+        Action<LeagueGameProgress> report, CancellationToken token, TimeProvider? clock = null)
     {
-        token.ThrowIfCancellationRequested();
-        var roomId = "local-league:" + game.ToLowerInvariant();
-        var storage = GameRecordStorage.Read(roomId, game);
-        var root = storage.TryUsePrimary(out var primary) ? primary : Path.Combine(LobbyDataDirectory.Root, "Kifu", game);
-        var archive = Path.Combine(root, "LocalLeague", DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(archive);
-        GameRecordStorage.ReportUsedDirectory(roomId, root);
-        var summary = Path.Combine(archive, "league.json");
-        var completed = new List<CompletedGame>();
-
-        void Save() => LocalLeague.Write(summary, new { schemaVersion = 1, game, players, schedule, completed });
-        Save();
-        for (var index = 0; index < schedule.Count; index++)
+        if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
+        if (jitter < TimeSpan.Zero || jitter >= interval / 2) throw new ArgumentOutOfRangeException(nameof(jitter));
+        if (schedule.Count == 0) throw new ArgumentException("A league requires at least one fixture.", nameof(schedule));
+        clock ??= TimeProvider.System;
+        using var process = Process.GetCurrentProcess();
+        var eventPath = LeagueEventStore.CreatePath();
+        var initial = new LeagueEventStatus(process.Id, process.StartTime.ToUniversalTime(), gameName, interval, jitter,
+            LeagueEventPhase.Waiting, null, 0, "", "");
+        var slot = clock.GetUtcNow() + interval;
+        var round = 0L;
+        var total = 0L;
+        string? archive = null;
+        try
         {
-            token.ThrowIfCancellationRequested();
-            report(new(archive, index));
-            var result = await PlayAsync(requestPath, executable, archive, schedule[index], index + 1, token);
-            completed.Add(new(index + 1, result));
-            Save();
-            if (result.Outcome is null) throw new IOException(result.Error ?? "対局結果を取得できませんでした。");
-            report(new(archive, index, result));
+            while (true)
+            {
+                var completed = new List<CompletedGame>();
+                string? roundArchive = null;
+                for (var index = 0; index < schedule.Count; index++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var fixture = schedule[index];
+                    var next = initial with { Completed = total, First = fixture.First.Name, Second = fixture.Second.Name };
+                    var due = WithJitter(slot, jitter, Random.Shared.NextDouble());
+                    if (due <= clock.GetUtcNow())
+                    {
+                        slot = NextAfter(slot, clock.GetUtcNow(), interval);
+                        due = WithJitter(slot, jitter, Random.Shared.NextDouble());
+                        if (due <= clock.GetUtcNow())
+                        {
+                            slot += interval;
+                            due = WithJitter(slot, jitter, Random.Shared.NextDouble());
+                        }
+                    }
+                    var waiting = next with { NextAt = due };
+                    LocalLeague.Write(eventPath, waiting);
+                    report(new(waiting, archive, round, index));
+                    await WaitUntilAsync(due, clock, token);
+                    token.ThrowIfCancellationRequested();
+
+                    if (roundArchive is null)
+                    {
+                        var roomId = "local-league:" + game.ToLowerInvariant();
+                        var storage = GameRecordStorage.Read(roomId, game);
+                        var root = storage.TryUsePrimary(out var primary) ? primary : Path.Combine(LobbyDataDirectory.Root, "Kifu", game);
+                        roundArchive = Path.Combine(root, "LocalLeague",
+                            clock.GetLocalNow().ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N"));
+                        Directory.CreateDirectory(roundArchive);
+                        GameRecordStorage.ReportUsedDirectory(roomId, root);
+                        archive = roundArchive;
+                        round++;
+                    }
+                    var summary = Path.Combine(roundArchive, "league.json");
+                    var playing = next with { Phase = LeagueEventPhase.Playing };
+                    LocalLeague.Write(eventPath, playing);
+                    report(new(playing, archive, round, index));
+                    var result = await PlayAsync(requestPath, executable, roundArchive, fixture, index + 1, token);
+                    completed.Add(new(index + 1, result));
+                    LocalLeague.Write(summary, new { schemaVersion = 1, game, players, schedule, completed });
+                    if (result.Outcome is null) throw new IOException(result.Error ?? "対局結果を取得できませんでした。");
+                    total++;
+                    report(new(playing with { Completed = total }, archive, round, index, result));
+                    slot = NextAfter(slot, clock.GetUtcNow(), interval);
+                }
+            }
         }
+        finally { DeleteTemporary(eventPath); }
+    }
+
+    internal static DateTimeOffset WithJitter(DateTimeOffset slot, TimeSpan jitter, double sample) =>
+        slot.AddTicks((long)(jitter.Ticks * (sample * 2 - 1)));
+
+    internal static DateTimeOffset NextAfter(DateTimeOffset previous, DateTimeOffset now, TimeSpan interval)
+    {
+        var elapsed = now - previous;
+        return previous + interval * (elapsed < TimeSpan.Zero ? 1 : (elapsed.Ticks / interval.Ticks) + 1);
+    }
+
+    private static async Task WaitUntilAsync(DateTimeOffset due, TimeProvider clock, CancellationToken token)
+    {
+        while (due - clock.GetUtcNow() is { } delay && delay > TimeSpan.Zero)
+            await Task.Delay(delay, clock, token);
     }
 
     private static async Task<LeagueGameResult> PlayAsync(string requestPath, string executable, string archive,

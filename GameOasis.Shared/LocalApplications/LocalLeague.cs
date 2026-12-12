@@ -50,7 +50,6 @@ public static class LocalLeague
 
     public static string ResultPath(string requestPath) => requestPath + ".result";
     public static string StopPath(string requestPath) => requestPath + ".stop";
-    public static string InstancePath(string requestPath) => requestPath + ".instance.json";
 
     public static async Task<int> RunMatch(string path, Func<LeagueGameRequest, CancellationToken, Task<LeagueGameResult>> play)
     {

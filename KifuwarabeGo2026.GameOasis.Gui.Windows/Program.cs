@@ -13,6 +13,13 @@ internal static class Program
     private static void Main(string[] args)
     {
         KifuwarabeGo2026.GameOasis.Application.Runtime.LobbyDataDirectory.Configure(args);
+        if (args is ["--event-schedule"])
+        {
+            using var window = new EventScheduleWindow();
+            window.Run();
+            return;
+        }
+
         if (args is ["--local-league", var requestPath])
         {
             LocalLeagueWindow.Run(requestPath);

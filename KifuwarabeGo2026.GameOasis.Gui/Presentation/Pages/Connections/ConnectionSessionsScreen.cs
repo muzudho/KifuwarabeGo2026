@@ -8,16 +8,8 @@ using StationeryUI.MonoGame;
 using StationeryUI.MonoGame.Controls.Button;
 using KifuwarabeGo2026.GameOasis.Application.Connections;
 
-public sealed record LocalApplicationInstanceRow(string Title, string Game, int ProcessId, DateTime StartedAt);
-
 public static class ConnectionSessionsScreen
 {
-    public const int LocalPageSize = 5;
-    public static Button RemoteTab { get; } = new(new(950, 128, 245, 58), "REMOTE", .35f);
-    public static Button LocalTab { get; } = new(new(1210, 128, 245, 58), "LOCAL APPS", .35f);
-    public static Button PreviousPage { get; } = new(new(1200, 872, 225, 60), "PREV", .35f);
-    public static Button NextPage { get; } = new(new(1450, 872, 230, 60), "NEXT", .35f);
-
     public static Button Back { get; } = new(new(1480, 128, 210, 58), "LOBBY", .38f);
     public static Button Open { get; } = new(new(180, 872, 340, 60), "CONNECTION SCREEN", .3f);
     public static Button Watch { get; } = new(new(550, 872, 290, 60), "WATCH GAME", .35f);
@@ -32,7 +24,7 @@ public static class ConnectionSessionsScreen
         var mouse = draw.ToVirtualPoint(mousePosition); draw.Begin(); draw.DrawBackground();
         draw.FillRectangle(new(100, 76, 1720, 932), new Color(21, 25, 32));
         void Text(string value, Rectangle bounds, float scale = .38f, Color? color = null) => draw.DrawDynamicText(value.Length > 100 ? value[..97] + "..." : value, bounds, color ?? Color.White, scale);
-        Text("接続状況", new(180, 128, 700, 70), .7f); DrawTabs(draw, mouse, false);
+        Text("接続状況", new(180, 128, 700, 70), .7f); Back.Draw(mouse, draw);
         Text($"このロビーの接続: {rows.Count(row => row.Activity.IsRunning)} 件稼働中   {instance}", new(180, 218, 1500, 44), .36f, new Color(145, 215, 205));
         for (var i = 0; i < rows.Count; i++)
         {
@@ -54,45 +46,5 @@ public static class ConnectionSessionsScreen
         Text(message, new(180, 804, 1500, 44), .33f, new Color(255, 205, 145));
         Text("ロビーや別の画面へ移動しても接続は続きます。このロビーを終了すると接続を終了します。", new(180, 956, 1500, 35), .31f);
         draw.End();
-    }
-    public static void DrawLocal(KfwStationeryDrawingTools draw, Point mousePosition,
-        IReadOnlyList<LocalApplicationInstanceRow> rows, int page)
-    {
-        var mouse = draw.ToVirtualPoint(mousePosition);
-        draw.Begin();
-        draw.DrawBackground();
-        draw.FillRectangle(new(100, 76, 1720, 932), new Color(21, 25, 32));
-        void Text(string text, Rectangle bounds, float scale = .38f) =>
-            draw.DrawDynamicText(text.Length > 100 ? text[..97] + "..." : text, bounds, Color.White, scale);
-        Text("接続状況", new(180, 128, 700, 70), .7f);
-        DrawTabs(draw, mouse, true);
-        Text($"このロビーのローカルアプリ: {rows.Count} 件", new(180, 218, 1500, 44));
-        foreach (var (row, index) in rows.Skip(page * LocalPageSize).Take(LocalPageSize).Select((row, index) => (row, index)))
-        {
-            var box = Row(index);
-            draw.FillRectangle(box, new Color(14, 19, 25));
-            Text(row.Title, new(box.X + 14, box.Y + 12, 700, 36), .42f);
-            Text(row.Game, new(box.X + 725, box.Y + 12, 420, 36), .39f);
-            Text($"PID {row.ProcessId}  /  {row.StartedAt:HH:mm:ss}", new(box.X + 14, box.Y + 52, 700, 28), .32f);
-        }
-        if (rows.Count == 0) Text("このロビーで起動したローカルアプリはありません。", new(180, 310, 1500, 70));
-        PreviousPage.IsEnabled = page > 0;
-        NextPage.IsEnabled = (page + 1) * LocalPageSize < rows.Count;
-        if (rows.Count > LocalPageSize)
-        {
-            PreviousPage.Draw(mouse, draw);
-            NextPage.Draw(mouse, draw);
-            Text($"{page + 1} / {(rows.Count + LocalPageSize - 1) / LocalPageSize}", new(180, 872, 220, 60));
-        }
-        draw.End();
-    }
-
-    private static void DrawTabs(KfwStationeryDrawingTools draw, Point mouse, bool local)
-    {
-        RemoteTab.IsEnabled = local;
-        LocalTab.IsEnabled = !local;
-        RemoteTab.Draw(mouse, draw);
-        LocalTab.Draw(mouse, draw);
-        Back.Draw(mouse, draw);
     }
 }
